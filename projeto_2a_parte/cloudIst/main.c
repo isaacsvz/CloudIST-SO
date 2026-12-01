@@ -90,7 +90,11 @@ void *waitGlobal(void *args){
     
 }
 
-
+//FIX vai passar a ser run command, já não itera comandos num ficheiro
+/*
+Recebe mensagem/comando
+Lógica de cada comando mantém-se
+*/
 void *run_conf_file(void *args){
     run_file_args * run_file_info = (run_file_args *) args;
     int fd = run_file_info->fd;
@@ -236,6 +240,7 @@ int main(int argc, char **argv) {
     DataCenter dc;
     datacenter_init(&dc);
 
+    //FIX atualizar inputs
     if (argc != 8) {
         fprintf(stderr,
                 "Usage: %s <servers> <ram> <disk> <cpus> "
@@ -251,6 +256,7 @@ int main(int argc, char **argv) {
     double personal_cores;
     size_t max_threads;
 
+    //FIX atualizar o tratamento
     if (parse_size_t_arg(argv[1], &servers) != 0 ||
         parse_size_t_arg(argv[2], &ram) != 0 ||
         parse_size_t_arg(argv[3], &disk) != 0 ||
@@ -261,6 +267,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    //DELETE server já não lida com ficheiros
     if (!path_exists(argv[6])) {
         fprintf(stderr, "Invalid input directory.\n");
         return 1;
@@ -276,12 +283,20 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    //CREATE criar e abrir pipe de registo
+    /*
+    unlink
+    mkdir
+    open
+    */
+
     //Garantir que /tmp/Cloudist existe, caso contrário cria-a
     if(mkdir("/tmp/CloudIST-117753", 0777) == -1 && errno != EEXIST){
         perror("Failed to create /tmp/CloudIST-117753");
         return 1;
     }
 
+    //DELETE server já não lida com ficheiros
     // Cria array de ponteiros para structs dirent
     struct dirent **file_name_list;
     int n = scandir(argv[6], &file_name_list, filter_conf, alphasort);
@@ -296,7 +311,19 @@ int main(int argc, char **argv) {
         return 1;
     }
     
-    
+    //FIX server já não corre ficheiros
+    /*
+    (1.1)
+     *Não são criadas mais threads
+    (ciclo)
+    A thread atual lê do pipe os pedidos de connect e "inicia sessão" (id's e tal)
+    Abre ou cria e abre (?) os pipes de pedido e resposta
+    (ciclo)
+    vai lendo os pedidos e dá-os ao "run_conf_file" que vai passar a run_command
+    até um dos pedidos ser disconnect 
+    (fim ciclo)
+    (fim ciclo)
+    */
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
     pthread_t tid[max_threads];
@@ -328,6 +355,8 @@ int main(int argc, char **argv) {
         }
 
     }
+
+    //DELETE server já não lida com ficheiros
     for (int i = 0; i < n; i++) {
         free(file_name_list[i]);
     }
@@ -341,6 +370,7 @@ int main(int argc, char **argv) {
         datacenter_wait(10);
     }
 
+    //DELETE supostamente o código nem chega cá porque é suposto estar sempre a correr, mas não sei né
     pthread_rwlock_wrlock(&dc.rwlock);
     dc.shutdown = 1;
     pthread_rwlock_unlock(&dc.rwlock);
