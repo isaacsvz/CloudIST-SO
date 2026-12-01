@@ -193,7 +193,7 @@ void *run_conf_file(void *args){
             }
 
             break;
-
+        //DELETE maybe
         case CMD_WAIT:
             unsigned int delay;
 
@@ -209,7 +209,8 @@ void *run_conf_file(void *args){
         case CMD_INVALID:
             fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
             break;
-
+        
+        //DELETE *maybe* daqui p baixo
         case CMD_HELP:
             printf(
                 "Spaces between arguments are allowed, but not after "
