@@ -10,6 +10,8 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <fcntl.h>
+
 
 
 
@@ -245,7 +247,7 @@ int main(int argc, char **argv) {
     if (argc != 8) {
         fprintf(stderr,
                 "Usage: %s <servers> <ram> <disk> <cpus> "
-                "<personal_cpu_cores> <input_dir> <max_threads>\n",
+                "<personal_cpu_cores> <max_clients> <nome_do_FIFO_de_registo>\n",
                 argv[0]);
         return 1;
     }
@@ -255,24 +257,24 @@ int main(int argc, char **argv) {
     size_t disk;
     double cpu;
     double personal_cores;
-    size_t max_threads;
-
+    size_t max_clients;
+    char fifo_reg_name[40];
+    
     //FIX atualizar o tratamento
     if (parse_size_t_arg(argv[1], &servers) != 0 ||
-        parse_size_t_arg(argv[2], &ram) != 0 ||
-        parse_size_t_arg(argv[3], &disk) != 0 ||
-        parse_double_arg(argv[4], &cpu) != 0 ||
-        parse_double_arg(argv[5], &personal_cores) != 0 ||
-        parse_size_t_arg(argv[7], &max_threads) != 0) {
+    parse_size_t_arg(argv[2], &ram) != 0 ||
+    parse_size_t_arg(argv[3], &disk) != 0 ||
+    parse_double_arg(argv[4], &cpu) != 0 ||
+    parse_double_arg(argv[5], &personal_cores) != 0 ||
+    parse_size_t_arg(argv[6], &max_clients) != 0) {
         fprintf(stderr, "Invalid command line arguments.\n");
         return 1;
     }
-
-    //DELETE server já não lida com ficheiros
-    if (!path_exists(argv[6])) {
-        fprintf(stderr, "Invalid input directory.\n");
-        return 1;
+    
+    if(strlen(argv[7]) > 40){
+        fprintf(stderr, "Invalid command line arguments.\n");
     }
+    strcpy(fifo_reg_name, argv[7]);
 
     Resources resources = {.ram = ram,
                            .disk = disk,
@@ -284,31 +286,27 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    //CREATE criar e abrir pipe de registo
-    /*
-    unlink
-    mkdir
-    open
-    */
+    //criar e abrir pipe de registo
+    /* remove pipe if it exists */
+    if (unlink(fifo_reg_name) != 0 && errno != ENOENT) {
+        perror("[ERR]: unlink(%s) failed");
+        exit(EXIT_FAILURE);
+    }
+    
+    /* create pipe */
+    if (mkfifo(fifo_reg_name, 0640) != 0) {
+        perror("[ERR]: mkfifo failed");
+        exit(EXIT_FAILURE);
+    }
 
     //Garantir que /tmp/Cloudist existe, caso contrário cria-a
     if(mkdir("/tmp/CloudIST-117753", 0777) == -1 && errno != EEXIST){
         perror("Failed to create /tmp/CloudIST-117753");
         return 1;
     }
-
-    //DELETE server já não lida com ficheiros
-    // Cria array de ponteiros para structs dirent
-    struct dirent **file_name_list;
-    int n = scandir(argv[6], &file_name_list, filter_conf, alphasort);
-    if (n < 0) {
-        perror("Failed to scan input directory");
-        return EXIT_FAILURE;
-    }
-
     
-    if(max_threads == 0){
-        fprintf(stderr, "max_threads must be at least 1.\n");
+    if(max_clients == 0){
+        fprintf(stderr, "max_clients must be at least 1.\n");
         return 1;
     }
     
@@ -318,7 +316,7 @@ int main(int argc, char **argv) {
      *Não são criadas mais threads
     (ciclo)
     A thread atual lê do pipe os pedidos de connect e "inicia sessão" (id's e tal)
-    Abre ou cria e abre (?) os pipes de pedido e resposta
+    Abre (?) os pipes de pedido e resposta
     (ciclo)
     vai lendo os pedidos e dá-os ao "run_conf_file" que vai passar a run_command
     até um dos pedidos ser disconnect 
@@ -327,41 +325,47 @@ int main(int argc, char **argv) {
     */
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
-    pthread_t tid[max_threads];
-    run_file_args args[max_threads];
-    for(int base = 0; base < n; base += (int)max_threads){
-        //ficheiros por lote
-        int lote = n - base;
-        if(lote > (int)max_threads){
-            lote = (int)max_threads;
-        }
-        for (int i = 0; i < lote; i++) {
-            
-            // Concatenação da dir com o ficheiro para criar o file_path para o open
-            char file_path[MAX_PATH_SIZE];
-            snprintf(file_path, sizeof(file_path), "%s/%s", argv[6],
-            file_name_list[base + i]->d_name);
-            int fd = my_open(file_path);
-            
-            //transformar daqui para baixo numa função para poder chamar pthread com essa função
-            args[i] = (run_file_args){.dc = &dc, .fd = fd, .personal_cores = personal_cores};
-            pthread_create(&tid[i], NULL, run_conf_file, &args[i]);
+    //lê os inicios de sessão
+    for(;;){
+        
+        /**
+         * open pipe for reading
+         * this waits for someone (clients) to open it for writing
+         */
+        int register_pipe_fd = open(fifo_reg_name, O_RDONLY);
+        if (register_pipe_fd == -1) {
+            perror("[ERR]: open failed");
+            exit(EXIT_FAILURE);
         }
 
-        for(int i = 0; i < lote; i++){
-            if(pthread_join(tid[i], NULL) != 0){
-                printf("Error joining thread\n");
-                return EXIT_FAILURE;
-            }
+        //ler registo
+        char buffer[MAX_STRING_SIZE];
+        ssize_t ret = read(register_pipe_fd, buffer, MAX_STRING_SIZE - 1);
+        if (ret == 0) {
+            // ret == 0 indicates EOF
+            continue;
+        } else if (ret == -1) {
+            // ret == -1 indicates error
+            fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
+            exit(EXIT_FAILURE);
         }
+        //criar função para fazer parse da mensagem recebida 
+        //(char*, char* fifo_pedido, char* fifo_resposta) -> clienId
+        //abrir resposta fd
+        //mandar resposta do registo
+        //abrir pedido fd
+        //ciclo ler->executar(run_command)->responder->ler->...
+
+
+        char message[MAX_STRING_SIZE];
+        snprintf(message, MAX_STRING_SIZE, "");
 
     }
 
-    //DELETE server já não lida com ficheiros
-    for (int i = 0; i < n; i++) {
-        free(file_name_list[i]);
-    }
-    free(file_name_list);
+
+
+
+
     //Esperar que todas terminem, como o execute já não espera, só o waitGlobal
     while(1){
         pthread_rwlock_rdlock(&dc.rwlock);
