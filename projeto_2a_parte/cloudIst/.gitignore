@@ -1,0 +1,19 @@
+# Object files
+*.o
+
+# Input/output files
+*.in
+*.out
+
+# Executable 
+cloudIST
+
+# othera
+*:Zone.Identifier
+
+#testing stuff
+/teste
+/usr
+/tmp
+/public-tests
+*.zip
