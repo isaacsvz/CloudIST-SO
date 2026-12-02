@@ -97,11 +97,7 @@ void *waitGlobal(void *args){
 Recebe mensagem/comando
 Lógica de cada comando mantém-se
 */
-void *run_conf_file(void *args){
-    run_file_args * run_file_info = (run_file_args *) args;
-    int fd = run_file_info->fd;
-    DataCenter *dc = run_file_info->dc;
-    double personal_cores = run_file_info->personal_cores;
+void run_command(char *buffer, DataCenter *dc, int personal_cores){
     
     int runningfile = 1;
     while (runningfile) {
@@ -375,34 +371,35 @@ int main(int argc, char **argv) {
             written += (size_t)ret_write;
         }
 
+        
         //abrir pedido fd
         int pedido_fd = open(fifo_pedido, O_RDONLY);
         if (pedido_fd == -1) {
             perror("[ERR]: open failed");
             exit(EXIT_FAILURE);
         }
-
+        
+        //ciclo ler->executar(run_command)->responder->ler->...
         ssize_t ret_read_pedido;
         while(ret_read_pedido != 0){
-            char buffer_pedido[MAX_STRING_SIZE];
-            ret_read_pedido = read(register_pipe_fd, buffer_pedido, MAX_STRING_SIZE - 1);
-            if (ret_read_pedido == 0) {
-                // ret == 0 indicates EOF
-                break;
-            } else if (ret_read_pedido == -1) {
-                // ret == -1 indicates error
-                fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
-                exit(EXIT_FAILURE);
+            char comando_string[40];
+            char opcode;
+            int ret_read_pedido = read(pedido_fd, &opcode, sizeof(char));
+            if(bytes_to_string_command(opcode, pedido_fd, comando_string) != 0){
+                //fechou o pipe ou erro leitura
+                return -1;
             }
 
-            //runcommand com a messagem
+            //leitura/execução
+            run_command(comando_string, &dc, personal_cores);
+
             //enviar resposta 
+            }
         }
-        //ciclo ler->executar(run_command)->responder->ler->...
     }
 
-
-
+    /*Encerramento do dc por tratar, supostamente é para lidar com o signal de ctrl c
+    Por agora fica unreachable (por isso comentado)
 
 
     //Esperar que todas terminem, como o execute já não espera, só o waitGlobal
@@ -422,4 +419,4 @@ int main(int argc, char **argv) {
     pthread_join(tid_global, NULL);
     datacenter_destroy(&dc);
     return 0;
-}
+    */

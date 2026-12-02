@@ -529,3 +529,43 @@ fifo_resposta[j] = '\0';
 i++;
 return message[i] - '0';
 }
+
+void bytes_to_string_word(int fd, char *string){
+  char character;
+  int i = 0;
+  while(i < MAX_STRING_SIZE -1){
+    ssize_t ret = read(fd, &character, 1);
+    if(ret == 0) break; //fechou o pipe
+    if(ret < 1) return -1; //erro no read
+    if(character == '\0') break;
+    string[i] = character;
+    i++;
+  }
+  string[i] = '\0';
+}
+
+int bytes_to_string_command(char opcode, int fd, char *comando){
+  switch(opcode){
+    case '1': {
+      break;
+    }
+    case '3': {
+      //dúvida do define
+      break;
+    }
+    case '4': {
+      char res_id[MAX_STRING_SIZE];
+      //completar
+      break;
+    }
+    case '5': {
+      char res_id[MAX_STRING_SIZE];
+      bytes_to_string_word(fd, res_id);
+      char string[MAX_STRING_SIZE];
+      snprintf(string, MAX_STRING_SIZE, "A %s", res_id);
+      strcpy(comando, string);
+      break;
+    }
+  }
+  return 0;
+}

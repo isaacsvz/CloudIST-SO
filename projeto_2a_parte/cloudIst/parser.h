@@ -106,4 +106,13 @@ int parse_wait(int fd, unsigned int *delay);
  */
 int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta);
 
+/**
+ * @brief Converts the raw bytes from a pipe to a cloudIST command as a string
+ * 
+ * @param opcode 
+ * @param fd 
+ * @param comando 
+ */
+int bytes_to_string_command(char opcode, int fd, char *comando);
+
 #endif // PARSER__H
