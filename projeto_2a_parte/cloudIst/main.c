@@ -97,7 +97,7 @@ void *waitGlobal(void *args){
 Recebe mensagem/comando
 Lógica de cada comando mantém-se
 */
-void run_command(char *buffer, DataCenter *dc, int personal_cores){
+void run_command(int fd, DataCenter *dc, int personal_cores){
     
     int runningfile = 1;
     while (runningfile) {
@@ -232,7 +232,7 @@ void run_command(char *buffer, DataCenter *dc, int personal_cores){
             break;
         }
     }
-    return NULL;
+    return;
 }
 
 int main(int argc, char **argv) {
@@ -384,14 +384,14 @@ int main(int argc, char **argv) {
         while(ret_read_pedido != 0){
             char comando_string[40];
             char opcode;
-            int ret_read_pedido = read(pedido_fd, &opcode, sizeof(char));
+            ret_read_pedido = (ssize_t)read(pedido_fd, &opcode, sizeof(char));
             if(bytes_to_string_command(opcode, pedido_fd, comando_string) != 0){
-                //fechou o pipe ou erro leitura
+                //fechou o pipe ou erro leitura, depois ver melhor
                 return -1;
             }
 
             //leitura/execução
-            run_command(comando_string, &dc, personal_cores);
+            //run_command(comando_string, &dc, personal_cores);
 
             //enviar resposta 
             }

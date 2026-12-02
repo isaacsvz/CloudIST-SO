@@ -530,7 +530,7 @@ i++;
 return message[i] - '0';
 }
 
-void bytes_to_string_word(int fd, char *string){
+int bytes_to_string_word(int fd, char *string){
   char character;
   int i = 0;
   while(i < MAX_STRING_SIZE -1){
@@ -542,27 +542,61 @@ void bytes_to_string_word(int fd, char *string){
     i++;
   }
   string[i] = '\0';
+  return 0;
+}
+
+int bytes_to_int(int fd){
+  int num;
+  size_t restantes = sizeof(int);
+  char *p = (char *)&num;
+  while (restantes > 0) {
+      ssize_t n = read(fd, p, restantes);
+      if (n < 0) {
+          if (errno == EINTR) continue;
+          return -1; // erro de leitura
+      }
+      if (n == 0) {
+          return 0; // EOF antes de completar o int
+      }
+      p += (size_t)n;
+      restantes -= (size_t)n;
+  }
+  return num;
 }
 
 int bytes_to_string_command(char opcode, int fd, char *comando){
   switch(opcode){
     case '1': {
+      /*
+      aqui não é exatamente "command" mas sim "to_string" 
+      para depois a main fazer o parse e usar as pipes dadas
+      */
+      char pipe_pedidos[MAX_STRING_SIZE];
+      char pipe_respostas[MAX_STRING_SIZE];
+      if(bytes_to_string_word(fd, pipe_pedidos) != 0) return -1;
+      if(bytes_to_string_word(fd, pipe_respostas) != 0) return -1;
+      int client_id = bytes_to_int(fd);
+      if(client_id <= 0) return -1;
+      char string[MAX_STRING_SIZE*4];
+      snprintf(string, MAX_STRING_SIZE*4, "1 %s %s %d", pipe_pedidos, pipe_respostas, client_id);
+      strcpy(comando, string);
       break;
     }
+    case '2': {break;}
     case '3': {
       //dúvida do define
       break;
     }
     case '4': {
-      char res_id[MAX_STRING_SIZE];
+      //char res_id[MAX_STRING_SIZE];
       //completar
       break;
     }
     case '5': {
       char res_id[MAX_STRING_SIZE];
-      bytes_to_string_word(fd, res_id);
-      char string[MAX_STRING_SIZE];
-      snprintf(string, MAX_STRING_SIZE, "A %s", res_id);
+      if(bytes_to_string_word(fd, res_id) != 0) return -1;
+      char string[MAX_STRING_SIZE*4];
+      snprintf(string, MAX_STRING_SIZE*4, "A %s", res_id);
       strcpy(comando, string);
       break;
     }
