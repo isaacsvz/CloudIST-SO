@@ -95,4 +95,15 @@ int parse_execute(int fd, char *id);
  */
 int parse_wait(int fd, unsigned int *delay);
 
+/**
+ * @brief Receives a request to register message and fills out the respective
+ *  fifo's name's. Returns client id
+ * 
+ * @param message 
+ * @param fifo_pedido       
+ * @param fifo_resposta 
+ * @return int 
+ */
+int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta);
+
 #endif // PARSER__H

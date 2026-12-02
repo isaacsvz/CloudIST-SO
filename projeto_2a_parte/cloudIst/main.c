@@ -349,10 +349,21 @@ int main(int argc, char **argv) {
             fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
             exit(EXIT_FAILURE);
         }
-        //criar função para fazer parse da mensagem recebida 
-        //(char*, char* fifo_pedido, char* fifo_resposta) -> clienId
-        //abrir resposta fd
+        //parse da mensagem recebida
+        char fifo_pedido[40];
+        char fifo_resposta[40];
+        int client_id = parse_register_message(buffer, fifo_pedido, fifo_resposta);
+
+        //abrir pipe resposta fd
+        int resposta_fd = open(fifo_resposta, O_WRONLY);
+        if (resposta_fd == -1) {
+            perror("[ERR]: open failed");
+            exit(EXIT_FAILURE);
+        }
+
         //mandar resposta do registo
+        
+
         //abrir pedido fd
         //ciclo ler->executar(run_command)->responder->ler->...
 

@@ -498,3 +498,35 @@ int parse_wait(int fd, unsigned int *delay)
   *delay = (unsigned int)tmp;
   return 0;
 }
+
+int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta){
+    int len = strlen(message);
+  int i = 0;
+  //searches for beginning of request's pipe name
+  while(message[i] != ' ') i++;
+  i++;
+  //copies it
+  int j = 0;
+  while(message[i] != ' '){
+    fifo_pedido[j] = message[i];
+    i++;
+    j++;
+  }
+  fifo_pedido[j] = '\0';
+  
+  //searches for beginning of replies's pipe name
+  while(message[i] != ' ') i++;
+  i++;
+  //copies it
+  j = 0;
+  while(message[i] != ' '){
+    fifo_resposta[j] = message[i];
+    i++;
+    j++;
+} 
+fifo_resposta[j] = '\0';
+
+//client id
+i++;
+return message[i] - '0';
+}
