@@ -500,7 +500,6 @@ int parse_wait(int fd, unsigned int *delay)
 }
 
 int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta){
-    int len = strlen(message);
   int i = 0;
   //searches for beginning of request's pipe name
   while(message[i] != ' ') i++;

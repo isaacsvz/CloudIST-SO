@@ -258,7 +258,7 @@ int main(int argc, char **argv) {
     double cpu;
     double personal_cores;
     size_t max_clients;
-    char fifo_reg_name[40];
+    char fifo_reg_name[MAX_STRING_SIZE];
     
     //FIX atualizar o tratamento
     if (parse_size_t_arg(argv[1], &servers) != 0 ||
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     
-    if(strlen(argv[7]) > 40){
+    if(strlen(argv[7]) > MAX_STRING_SIZE){
         fprintf(stderr, "Invalid command line arguments.\n");
     }
     strcpy(fifo_reg_name, argv[7]);
@@ -294,7 +294,7 @@ int main(int argc, char **argv) {
     }
     
     /* create pipe */
-    if (mkfifo(fifo_reg_name, 0640) != 0) {
+    if (mkfifo(fifo_reg_name, MAX_STRING_SIZE) != 0) {
         perror("[ERR]: mkfifo failed");
         exit(EXIT_FAILURE);
     }
@@ -340,20 +340,20 @@ int main(int argc, char **argv) {
 
         //ler registo
         char buffer[MAX_STRING_SIZE];
-        ssize_t ret = read(register_pipe_fd, buffer, MAX_STRING_SIZE - 1);
-        if (ret == 0) {
+        ssize_t ret_read = read(register_pipe_fd, buffer, MAX_STRING_SIZE - 1);
+        if (ret_read == 0) {
             // ret == 0 indicates EOF
             continue;
-        } else if (ret == -1) {
+        } else if (ret_read == -1) {
             // ret == -1 indicates error
             fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
             exit(EXIT_FAILURE);
         }
         //parse da mensagem recebida
-        char fifo_pedido[40];
-        char fifo_resposta[40];
+        char fifo_pedido[MAX_STRING_SIZE];
+        char fifo_resposta[MAX_STRING_SIZE];
         int client_id = parse_register_message(buffer, fifo_pedido, fifo_resposta);
-
+        client_id++; //SO PARA COMPILAR - APAGAR ASSIM QUE FOR PRECISO USAR
         //abrir pipe resposta fd
         int resposta_fd = open(fifo_resposta, O_WRONLY);
         if (resposta_fd == -1) {
@@ -361,16 +361,44 @@ int main(int argc, char **argv) {
             exit(EXIT_FAILURE);
         }
 
-        //mandar resposta do registo
-        
+        //mandar resposta do registo pelo fifo de resposta
+        char reply[MAX_STRING_SIZE];
+        snprintf(reply, MAX_STRING_SIZE, "0 %d %d %d %.2f", (int)dc.num_servers, (int)ram, (int)disk, cpu);
+        size_t len = strlen(reply);
+        size_t written = 0;
+        while (written < len) {
+            ssize_t ret_write = write(resposta_fd, reply + written, len - written);
+            if (ret_write < 0) {
+                perror("[ERR]: write failed");
+                exit(EXIT_FAILURE);
+            }
+            written += (size_t)ret_write;
+        }
 
         //abrir pedido fd
+        int pedido_fd = open(fifo_pedido, O_RDONLY);
+        if (pedido_fd == -1) {
+            perror("[ERR]: open failed");
+            exit(EXIT_FAILURE);
+        }
+
+        ssize_t ret_read_pedido;
+        while(ret_read_pedido != 0){
+            char buffer_pedido[MAX_STRING_SIZE];
+            ret_read_pedido = read(register_pipe_fd, buffer_pedido, MAX_STRING_SIZE - 1);
+            if (ret_read_pedido == 0) {
+                // ret == 0 indicates EOF
+                break;
+            } else if (ret_read_pedido == -1) {
+                // ret == -1 indicates error
+                fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
+                exit(EXIT_FAILURE);
+            }
+
+            //runcommand com a messagem
+            //enviar resposta 
+        }
         //ciclo ler->executar(run_command)->responder->ler->...
-
-
-        char message[MAX_STRING_SIZE];
-        snprintf(message, MAX_STRING_SIZE, "");
-
     }
 
 
