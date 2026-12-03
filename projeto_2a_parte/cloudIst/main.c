@@ -386,7 +386,7 @@ int main(int argc, char **argv) {
             char opcode;
             ret_read_pedido = (ssize_t)read(pedido_fd, &opcode, sizeof(char));
             if(bytes_to_string_command(opcode, pedido_fd, comando_string) != 0){
-                //fechou o pipe ou erro leitura, depois ver melhor
+                //fechou o pipe ou erro leitura, depois ver melhor como separar os casos
                 return -1;
             }
 

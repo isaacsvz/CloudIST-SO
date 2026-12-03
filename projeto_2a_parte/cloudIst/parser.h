@@ -108,7 +108,9 @@ int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta
 
 /**
  * @brief Converts the raw bytes from a pipe to a cloudIST command as a string
- * 
+ * Really tricky function, make sure the message in the file is as expected according 
+ * to the opcode
+ * The bug might very well be here
  * @param opcode 
  * @param fd 
  * @param comando 

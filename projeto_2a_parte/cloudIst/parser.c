@@ -530,22 +530,15 @@ i++;
 return message[i] - '0';
 }
 
-int bytes_to_string_word(int fd, char *string){
-  char character;
-  int i = 0;
-  while(i < MAX_STRING_SIZE -1){
-    ssize_t ret = read(fd, &character, 1);
-    if(ret == 0) break; //fechou o pipe
-    if(ret < 1) return -1; //erro no read
-    if(character == '\0') break;
-    string[i] = character;
-    i++;
-  }
-  string[i] = '\0';
-  return 0;
-}
-
+/**
+ * @brief Reads raw bytes and returns the number
+ * in the integer format 
+ * 
+ * @param fd 
+ * @return int 
+ */
 int bytes_to_int(int fd){
+
   int num;
   size_t restantes = sizeof(int);
   char *p = (char *)&num;
@@ -564,6 +557,40 @@ int bytes_to_int(int fd){
   return num;
 }
 
+/**
+ * @brief Reads raw bytes and the word in a string format
+ * 
+ * @param fd 
+ * @param string 
+ * @return int 
+ */
+int bytes_to_string_word(int fd, char *string){
+  char character;
+  int i = 0;
+  ssize_t ret;
+  
+  int useful_bytes_read = 0;
+  while(i < MAX_STRING_SIZE -1){
+    ret = read(fd, &character, 1);
+    if(ret == 0) break; //fechou o pipe
+    if(ret < 1) return -1; //erro no read
+    if(character == '\0') break;
+    string[i] = character;
+    useful_bytes_read++;
+    i++;
+  }
+  string[i] = '\0';
+
+  //clear os 0's restantes
+  for(int j = 0; j < MAX_STRING_SIZE - useful_bytes_read - 1; j++){
+    ret = read(fd, &character, 1);
+    if(ret < 1) return -1; //erro no read
+  }
+
+  return 0;
+}
+
+
 int bytes_to_string_command(char opcode, int fd, char *comando){
   switch(opcode){
     case '1': {
@@ -573,8 +600,9 @@ int bytes_to_string_command(char opcode, int fd, char *comando){
       */
       char pipe_pedidos[MAX_STRING_SIZE];
       char pipe_respostas[MAX_STRING_SIZE];
-      if(bytes_to_string_word(fd, pipe_pedidos) != 0) return -1;
-      if(bytes_to_string_word(fd, pipe_respostas) != 0) return -1;
+      if((bytes_to_string_word(fd, pipe_pedidos)) < 0) return -1;
+
+      if((bytes_to_string_word(fd, pipe_respostas)) < 0) return -1;
       int client_id = bytes_to_int(fd);
       if(client_id <= 0) return -1;
       char string[MAX_STRING_SIZE*4];
@@ -594,7 +622,7 @@ int bytes_to_string_command(char opcode, int fd, char *comando){
     }
     case '5': {
       char res_id[MAX_STRING_SIZE];
-      if(bytes_to_string_word(fd, res_id) != 0) return -1;
+      if(bytes_to_string_word(fd, res_id) < 0) return -1;
       char string[MAX_STRING_SIZE*4];
       snprintf(string, MAX_STRING_SIZE*4, "A %s", res_id);
       strcpy(comando, string);
