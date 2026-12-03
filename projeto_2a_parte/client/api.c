@@ -6,10 +6,57 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <errno.h>
 
 #include "api.h"
 #include "parser.h"
 
+static int request = -1;
+static int response = -1;
+static char client_req_path[MAX_PIPE_PATH_LENGTH];
+static char client_resp_path[MAX_PIPE_PATH_LENGTH];
+
+/* envia exatamente len bytes do buffer para file descriptor */
+static int write_all(int fd, void const *buf, size_t len){
+    size_t written = 0; // contador
+    char const *data = (char const *)buf; 
+
+    while (written < len){
+        char const *proximo = data + written;
+        size_t bytes_left = len - written;
+
+        ssize_t sent = write(fd, proximo, bytes_left);
+        if (sent < 0){
+            if (errno == EINTR) continue;
+            perror("[ERR]: write failed");
+            return -1;
+        }
+        written += (size_t)sent;
+    }
+    return 1;
+}
+
+static int read_all(int fd, void *buf, size_t len){
+    size_t tot_read = 0;
+    char *data = (char *)buf;
+
+    while(tot_read < len){
+        char *next = data + tot_read;
+        size_t bytes_left = len - tot_read;
+
+        ssize_t read_now = read(fd, next, bytes_left);
+        if (read_now == 0){
+            return 0;
+        }
+        if (read_now < 0){
+            if (errno == EINTR) continue;
+            perror("[ERR]: read failed");
+            return -1;
+        }
+        tot_read += (size_t)read_now;
+    }
+    return 1;
+}
 
 void pretty_print_cloud_specs(size_t num_servers, size_t ram, size_t disk, double cpus) {
     printf("╔══════════════════════════════════════════╗\n");
@@ -43,18 +90,103 @@ void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) 
 }
 
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id) {
+
+    if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH || strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH){
+        perror("[ERR]: pipe name too long");
+        return 1;
+    }
+
+    strcpy(client_req_path, req_pipe_path);
+    strcpy(client_resp_path, resp_pipe_path);
+
+    if (unlink(req_pipe_path) != 0 && errno != ENOENT) {
+        perror("[ERR]: unlink failed");
+        return 1;
+    }
+
+    if (mkfifo(req_pipe_path, 0640) != 0) {
+        perror("[ERR]: mkfifo failed");
+        return 1;
+    }
+
+    if (unlink(resp_pipe_path) != 0 && errno != ENOENT) {
+        perror("[ERR]: unlink failed");
+        unlink(req_pipe_path);
+        return 1;
+    }
+
+    if (mkfifo(resp_pipe_path, 0640) != 0){
+        perror("[ERR]: mkfifo failed");
+        unlink(req_pipe_path);  
+        return 1;
+    }
+
+    int reg_req = open(server_pipe_path, O_WRONLY);
+    if (reg_req == -1) {
+        perror("[ERR]: open failed");
+        unlink(req_pipe_path);
+        unlink(resp_pipe_path);
+        return 1;
+    }
+    char opcode = (char)CONNECT;
     
-    (void) req_pipe_path;
-    (void) resp_pipe_path;
-    (void) server_pipe_path;
-    (void) client_id;
+    if (write_all(reg_req, &opcode, sizeof(char)) != 1 ||
+        write_all(reg_req, client_req_path, MAX_PIPE_PATH_LENGTH) != 1 ||
+        write_all(reg_req, client_resp_path, MAX_PIPE_PATH_LENGTH) != 1 ||
+        write_all(reg_req, &client_id, sizeof(unsigned int)) != 1) {
+        close(reg_req);
+        unlink(req_pipe_path);
+        unlink(resp_pipe_path);
+        return 1;
+    }
 
-    //TODO: create pipes and connect to the server through the server_pipe_path
-    printf("Connect: Implement me pls\n");
+    close(reg_req);
 
-    // TODO: These values should be initialized with data received from the server
+    request = open(client_req_path, O_WRONLY);
+    if (request == -1) {
+            perror("[ERR]: open request failed");
+            unlink(client_req_path);
+            unlink(client_resp_path);
+            return 1;
+    }
+
+    response = open(client_resp_path, O_RDONLY);
+    if (response == -1) {
+            perror("[ERR]: open request failed");
+            close(request);
+            request = -1;
+            unlink(client_req_path);
+            unlink(client_resp_path);
+            return 1;
+    }
+
+    char result = 1;
     size_t num_servers = 0, ram = 0, disk = 0;
     double cpus = 0.0;
+
+    if (read_all(response, &result, sizeof(char)) != 1 ||
+        read_all(response, &num_servers, sizeof(size_t)) != 1 ||
+        read_all(response, &ram, sizeof(size_t)) != 1 ||
+        read_all(response, &disk, sizeof(size_t)) != 1 ||
+        read_all(response, &cpus, sizeof(double)) != 1) {
+        close(request);
+        close(response);
+        request = -1;
+        response = -1;
+        unlink(client_req_path);
+        unlink(client_resp_path);
+        return 1;
+    }
+
+    if (result != 0){
+        close(request);
+        close(response);
+        request = -1;
+        response = -1;
+        unlink(client_req_path);
+        unlink(resp_pipe_path);
+        return 1;
+    }
 
     //Print server's specifications to stdout
     pretty_print_cloud_specs(num_servers, ram, disk, cpus);
