@@ -130,10 +130,10 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     }
     char opcode = (char)CONNECT;
     
-    if (write_all(reg_req, &opcode, sizeof(char)) != 1 ||
+    if (write_all(reg_req, &opcode, sizeof(opcode)) != 1 ||
         write_all(reg_req, client_req_path, MAX_PIPE_PATH_LENGTH) != 1 ||
         write_all(reg_req, client_resp_path, MAX_PIPE_PATH_LENGTH) != 1 ||
-        write_all(reg_req, &client_id, sizeof(unsigned int)) != 1) {
+        write_all(reg_req, &client_id, sizeof(client_id)) != 1) {
         close(reg_req);
         unlink(req_pipe_path);
         unlink(resp_pipe_path);
@@ -164,11 +164,11 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     size_t num_servers = 0, ram = 0, disk = 0;
     double cpus = 0.0;
 
-    if (read_all(response, &result, sizeof(char)) != 1 ||
-        read_all(response, &num_servers, sizeof(size_t)) != 1 ||
-        read_all(response, &ram, sizeof(size_t)) != 1 ||
-        read_all(response, &disk, sizeof(size_t)) != 1 ||
-        read_all(response, &cpus, sizeof(double)) != 1) {
+    if (read_all(response, &result, sizeof(result)) != 1 ||
+        read_all(response, &num_servers, sizeof(num_servers)) != 1 ||
+        read_all(response, &ram, sizeof(ram)) != 1 ||
+        read_all(response, &disk, sizeof(disk)) != 1 ||
+        read_all(response, &cpus, sizeof(cpus)) != 1) {
         close(request);
         close(response);
         request = -1;
@@ -195,15 +195,50 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
 
 
 int cloudIst_disconnect(void){
-    //TODO close pipes
-    printf("Implement me pls\n");
-    return 0;
+    char opcode = (char)DISCONNECT;
+    int final_ret = 0;
+    if (write_all(request, &opcode, sizeof(opcode)) != 1){
+        final_ret = 1;
+    }
+
+    close(request);
+    close(response);
+    request = -1;
+    response = -1;
+
+    if (unlink(client_req_path) != 0 && errno != ENOENT) {
+        perror("[ERR]: unlink failed");
+        final_ret = 1;
+    }
+    if (unlink(client_resp_path) != 0 && errno != ENOENT) {
+        perror("[ERR]: unlink failed");
+        final_ret = 1;
+    }
+
+    return final_ret;
 }
 
 int cloudIst_define(VMType vm_type) {
-    (void) vm_type;
-    //TODO: send define command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    char opcode = (char)DEFINE;
+    size_t ram = vm_type.required.ram;
+    size_t disk = vm_type.required.disk;
+    double cpu = vm_type.required.cpu;
+
+
+    if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
+        write_all(request, vm_type.id, MAX_STRING_SIZE) != 1 ||
+        write_all(request, vm_type.input_folder, MAX_PATH_SIZE) != 1 ||
+        write_all(request, vm_type.exec_path, MAX_PATH_SIZE) != 1 || 
+        write_all(request, &ram, sizeof(ram)) != 1 ||
+        write_all(request, &disk, sizeof(disk)) != 1 ||
+        write_all(request, &cpu, sizeof(cpu)) != 1){
+        return 1;
+        }
+    
+        char result = 1;
+        if (read_all(response, &result, sizeof(result)) != 1){
+            return 1;
+        }
     return 0;
 }
 
