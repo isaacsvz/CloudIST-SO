@@ -115,6 +115,6 @@ int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta
  * @param fd 
  * @param comando 
  */
-int bytes_to_string_command(char opcode, int fd, char *comando);
+int bytes_to_string_command(int fd, char *comando);
 
 #endif // PARSER__H

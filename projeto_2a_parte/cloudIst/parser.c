@@ -530,13 +530,6 @@ i++;
 return message[i] - '0';
 }
 
-/**
- * @brief Reads raw bytes and returns the number
- * in the integer format 
- * 
- * @param fd 
- * @return int 
- */
 int bytes_to_int(int fd){
 
   int num;
@@ -557,14 +550,51 @@ int bytes_to_int(int fd){
   return num;
 }
 
-/**
- * @brief Reads raw bytes and the word in a string format
- * 
- * @param fd 
- * @param string 
- * @return int 
- */
-int bytes_to_string_word(int fd, char *string){
+int bytes_to_size_t(int fd, size_t *out) {
+    size_t val;
+    size_t restantes = sizeof(size_t);
+    char *p = (char *)&val;
+
+    while (restantes > 0) {
+        ssize_t n = read(fd, p, restantes);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1; // erro de leitura
+        }
+        if (n == 0) {
+            return 0; // EOF antes de completar o size_t
+        }
+        p += (size_t)n;
+        restantes -= (size_t)n;
+    }
+
+    *out = val;
+    return 1; // leu exatamente sizeof(size_t) bytes
+}
+
+int bytes_to_double(int fd, double *out) {
+    double val;
+    size_t restantes = sizeof(double);
+    char *p = (char *)&val;
+
+    while (restantes > 0) {
+        ssize_t n = read(fd, p, restantes);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1; // erro de leitura
+        }
+        if (n == 0) {
+            return 0; // EOF antes de completar o double
+        }
+        p += (size_t)n;
+        restantes -= (size_t)n;
+    }
+
+    *out = val;
+    return 1; // leu exatamente sizeof(double) bytes
+}
+
+int bytes_to_string_sword(int fd, char *string){
   char character;
   int i = 0;
   ssize_t ret;
@@ -590,8 +620,37 @@ int bytes_to_string_word(int fd, char *string){
   return 0;
 }
 
+int bytes_to_string_bword(int fd, char *string){
+  char character;
+  int i = 0;
+  ssize_t ret;
+  
+  int useful_bytes_read = 0;
+  while(i < MAX_PATH_SIZE -1){
+    ret = read(fd, &character, 1);
+    if(ret == 0) break; //fechou o pipe
+    if(ret < 1) return -1; //erro no read
+    if(character == '\0') break;
+    string[i] = character;
+    useful_bytes_read++;
+    i++;
+  }
+  string[i] = '\0';
 
-int bytes_to_string_command(char opcode, int fd, char *comando){
+  //clear os 0's restantes
+  for(int j = 0; j < MAX_PATH_SIZE - useful_bytes_read - 1; j++){
+    ret = read(fd, &character, 1);
+    if(ret < 1) return -1; //erro no read
+  }
+
+  return 0;
+}
+
+
+int bytes_to_string_command(int fd, char *comando){
+  char opcode;
+  ssize_t ret = (ssize_t)read(fd, &opcode, sizeof(char));
+  if(ret < 1) return -1; //erro no read
   switch(opcode){
     case '1': {
       /*
@@ -600,9 +659,8 @@ int bytes_to_string_command(char opcode, int fd, char *comando){
       */
       char pipe_pedidos[MAX_STRING_SIZE];
       char pipe_respostas[MAX_STRING_SIZE];
-      if((bytes_to_string_word(fd, pipe_pedidos)) < 0) return -1;
-
-      if((bytes_to_string_word(fd, pipe_respostas)) < 0) return -1;
+      if((bytes_to_string_sword(fd, pipe_pedidos)) < 0) return -1;
+      if((bytes_to_string_sword(fd, pipe_respostas)) < 0) return -1;
       int client_id = bytes_to_int(fd);
       if(client_id <= 0) return -1;
       char string[MAX_STRING_SIZE*4];
@@ -612,17 +670,63 @@ int bytes_to_string_command(char opcode, int fd, char *comando){
     }
     case '2': {break;}
     case '3': {
-      //dúvida do define
+      char type_id[MAX_PATH_SIZE];
+      char input_folder[MAX_PATH_SIZE];
+      char exec_path[MAX_PATH_SIZE];
+      size_t ram;
+      size_t disk;
+      double cpu;
+      if((bytes_to_string_bword(fd, type_id)) < 0) return -1;
+      if((bytes_to_string_bword(fd, input_folder)) < 0) return -1;
+      if((bytes_to_string_bword(fd, exec_path)) < 0) return -1;
+      if((bytes_to_size_t(fd, &ram)) < 0) return -1;
+      if((bytes_to_size_t(fd, &disk)) < 0) return -1;
+      if((bytes_to_double(fd, &cpu)) < 0) return -1;
+
+      char string[MAX_STRING_SIZE*4];
+      snprintf(string, MAX_PATH_SIZE*4, "D %s %s %s %zu %zu %.2f", 
+          type_id, input_folder, exec_path, ram, disk, cpu);
+      strcpy(comando, string);
+
       break;
     }
     case '4': {
-      //char res_id[MAX_STRING_SIZE];
-      //completar
+      char res_id[MAX_STRING_SIZE];
+      size_t items_count = 0;
+      char current_item[MAX_STRING_SIZE*2];
+      char current_vmtype[MAX_STRING_SIZE];
+      size_t current_amount;
+      size_t current_server_id;
+      char str[MAX_PATH_SIZE * 2] = "";
+      size_t cap = sizeof(str);
+  
+      if((bytes_to_string_sword(fd, res_id)) < 0) return -1;
+      snprintf(str, cap, "R %s", res_id);
+
+      if((bytes_to_size_t(fd, &items_count)) <= 0) return -1;
+
+      for(size_t i = 0; i < items_count; i++){
+        if((bytes_to_string_sword(fd, current_vmtype)) < 0) return -1;
+        if((bytes_to_size_t(fd, &current_amount)) <= 0) return -1;
+        if((bytes_to_size_t(fd, &current_server_id)) <= 0) return -1;
+        snprintf(current_item, MAX_STRING_SIZE*2, "%s %zu %zu", 
+              current_vmtype, current_amount, current_server_id);
+        //concatenar a string atual ao novo item
+        size_t used = strlen(str);
+        if (used + 1 >= cap) break;
+        strncat(str, " ", cap - used - 1);
+        used = strlen(str);
+
+        if (used + 1 < cap) {
+            strncat(str, current_item, cap - used - 1);
+        }
+      }
+      snprintf(comando, MAX_PATH_SIZE*4, "%s", str);
       break;
     }
     case '5': {
       char res_id[MAX_STRING_SIZE];
-      if(bytes_to_string_word(fd, res_id) < 0) return -1;
+      if(bytes_to_string_sword(fd, res_id) < 0) return -1;
       char string[MAX_STRING_SIZE*4];
       snprintf(string, MAX_STRING_SIZE*4, "A %s", res_id);
       strcpy(comando, string);

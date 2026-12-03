@@ -321,8 +321,8 @@ int main(int argc, char **argv) {
     */
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
-    //lê os inicios de sessão
     for(;;){
+        //lê os inicios de sessão
         
         /**
          * open pipe for reading
@@ -334,22 +334,19 @@ int main(int argc, char **argv) {
             exit(EXIT_FAILURE);
         }
 
-        //ler registo
-        char buffer[MAX_STRING_SIZE];
-        ssize_t ret_read = read(register_pipe_fd, buffer, MAX_STRING_SIZE - 1);
-        if (ret_read == 0) {
-            // ret == 0 indicates EOF
-            continue;
-        } else if (ret_read == -1) {
-            // ret == -1 indicates error
-            fprintf(stderr, "[ERR]: read failed: %s\n", strerror(errno));
-            exit(EXIT_FAILURE);
+        //leitura e conversão para texto da mensagem de connect
+        char comando_register_string[MAX_PATH_SIZE*4];
+        if(bytes_to_string_command(register_pipe_fd, comando_register_string) != 0){
+            //fechou o pipe ou erro leitura, depois ver melhor como separar os casos
+            return -1;
         }
-        //parse da mensagem recebida
+        //parse da mensagem (em texto) recebida
         char fifo_pedido[MAX_STRING_SIZE];
         char fifo_resposta[MAX_STRING_SIZE];
-        int client_id = parse_register_message(buffer, fifo_pedido, fifo_resposta);
+        int client_id = parse_register_message(comando_register_string, fifo_pedido, fifo_resposta);
         client_id++; //SO PARA COMPILAR - APAGAR ASSIM QUE FOR PRECISO USAR
+
+
         //abrir pipe resposta fd
         int resposta_fd = open(fifo_resposta, O_WRONLY);
         if (resposta_fd == -1) {
@@ -358,7 +355,8 @@ int main(int argc, char **argv) {
         }
 
         //mandar resposta do registo pelo fifo de resposta
-        char reply[MAX_STRING_SIZE];
+        //FIX é suposto mandar por bytes e não por texto
+        char reply[MAX_PATH_SIZE];
         snprintf(reply, MAX_STRING_SIZE, "0 %d %d %d %.2f", (int)dc.num_servers, (int)ram, (int)disk, cpu);
         size_t len = strlen(reply);
         size_t written = 0;
@@ -380,12 +378,10 @@ int main(int argc, char **argv) {
         }
         
         //ciclo ler->executar(run_command)->responder->ler->...
-        ssize_t ret_read_pedido;
+        ssize_t ret_read_pedido = 1;
         while(ret_read_pedido != 0){
-            char comando_string[40];
-            char opcode;
-            ret_read_pedido = (ssize_t)read(pedido_fd, &opcode, sizeof(char));
-            if(bytes_to_string_command(opcode, pedido_fd, comando_string) != 0){
+            char comando_string[MAX_PATH_SIZE*4];
+            if(bytes_to_string_command(pedido_fd, comando_string) != 0){
                 //fechou o pipe ou erro leitura, depois ver melhor como separar os casos
                 return -1;
             }
