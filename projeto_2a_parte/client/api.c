@@ -302,13 +302,14 @@ int cloudIst_list_vms() {
     }
 
     char result = 1;
-    size_t num_vms, i = 0;
+    size_t num_vms;
+    size_t i;
     if (read_all(response, &result, sizeof(result)) != 1 ||
         read_all(response, &num_vms, sizeof(num_vms)) != 1){
         return 1;
     }
 
-    for (i; i < num_vms; i++){
+    for (i = 0; i < num_vms; i++){
         char vm_id[MAX_VM_ID_STRING];
         char vm_type_id[MAX_STRING_SIZE];
         int client_id;
