@@ -63,6 +63,15 @@ Command get_next_command(int fd);
 int parse_define(int fd, VMType *vm);
 
 /**
+ * @brief Parses a define command written in binary
+ * 
+ * @param fd 
+ * @param vm_type 
+ * @return int 
+ */
+int parse_define_bin(int fd, VMType *vm_type);
+
+/**
  * Parses a reserve command.
  *
  * @param fd File descriptor to read from.
@@ -72,6 +81,17 @@ int parse_define(int fd, VMType *vm);
  * @return number of pairs read (0 pairs is returned for any error).
  */
 size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs);
+
+
+/**
+ * @brief Parses a reserve command written in binary
+ * 
+ * @param fd 
+ * @param reservation 
+ * @return * int 
+ */
+int parse_reserve_bin(int fd, Reservation *reservation);
+
 
 /**
  * Parses an execute command.
@@ -83,6 +103,15 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs);
  * @return 1 on error.
  */
 int parse_execute(int fd, char *id);
+
+/**
+ * @brief Parses an execute command written in binary
+ * 
+ * @param fd 
+ * @param reservation_id 
+ * @return int 
+ */
+int parse_execute_bin(int fd, char *reservation_id);
 
 /**
  * Parses a wait command.

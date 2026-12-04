@@ -94,144 +94,145 @@ void *waitGlobal(void *args){
 
 //FIX vai passar a ser run command, já não itera comandos num ficheiro
 /*
-Recebe mensagem/comando
+Recebe mensagem/comando do pipe
 Lógica de cada comando mantém-se
 */
 void run_command(int fd, DataCenter *dc, int personal_cores){
+    int result = 0;
+    char opcode;
+    int ret = read(fd, &opcode, 1);
+    if(ret == 0) return -1; //fechou o pipe
+    if(ret < 1) return -1; //erro no read
     
-    int runningfile = 1;
-    while (runningfile) {
-        switch (get_next_command(fd)) {
-        case CMD_DEFINE: {
-            VMType vmtype;
+    switch (opcode) {
+    case CMD_DEFINE: {
+        VMType vmtype;
 
-            if (parse_define(fd, &vmtype) != 0) {
-                fprintf(
-                    stderr,
-                    "Invalid define command. See H (help) for usage.\n");
-                continue;
-            }
-
-            if (datacenter_define_VM(dc, &vmtype) != 0) {
-                fprintf(stderr, "Failed to define VM.\n");
-                continue;
-            }
-
-            printf("VM successfully defined!\n");
-
-            break;
+        if (parse_define_bin(fd, &vmtype) != 0) {
+            fprintf(
+                stderr,
+                "Invalid define command. See H (help) for usage.\n");
+            return -1;
         }
 
-        case CMD_RESERVE: {
-            Reservation reservation = {0};
-
-            size_t num_items =
-                parse_reserve(fd, &reservation, MAX_RESERVATIONS_ITEMS);
-
-            if (num_items == 0) {
-                fprintf(
-                    stderr,
-                    "Invalid reserve command. See H (help) for usage.\n");
-                continue;
-            }
-
-            if (datacenter_reserve(dc, &reservation) != 0) {
-                fprintf(stderr, "Failed to reserve VMs.\n");
-                continue;
-            }
-
-            printf("Reservation made successfully!\n");
-
-            // criar pasta da reserva
-            char reserve_dir[MAX_PATH_SIZE];
-            if (new_dir_reserve((&reservation)->id, reserve_dir) < 0) {
-                continue;
-            }
-
-            for (size_t vm_index = 0; vm_index < reservation.num_vms;
-                    vm_index++) {
-                VM *vm = reservation.vms[vm_index];
-                char vm_dir[MAX_PATH_SIZE];
-                // criar pasta da VM
-                if (new_dir_vm(vm->id, reserve_dir, vm_dir) < 0) {
-                    continue;
-                }
-                // transferir pasta inputs->pasta vm
-                if (transferir_inputs(vm->type->input_folder, vm_dir)) {
-                    continue;
-                };
-            }
-
-            break;
+        if (datacenter_define_VM(dc, &vmtype) != 0) {
+            fprintf(stderr, "Failed to define VM.\n");
+            result = 1;
         }
 
-        case CMD_EXECUTE:
-            char id[MAX_STRING_SIZE];
+        printf("VM successfully defined!\n");
 
-            if (parse_execute(fd, id) != 0) {
-                fprintf(
-                    stderr,
-                    "Invalid execute command. See H (help) for usage.\n");
-                continue;
-            }
-
-            if (datacenter_execute(dc, id, personal_cores) != 0) {
-                fprintf(stderr, "Failed to execute reservation.\n");
-                continue;
-            }
-
-            printf("Finished reservation execution!\n");
-
-            break;
-
-        case CMD_LIST:
-            if (datacenter_list(dc) != 0) {
-                fprintf(stderr, "Failed to list VMs.\n");
-                continue;
-            }
-
-            break;
-        //DELETE maybe
-        case CMD_WAIT:
-            unsigned int delay;
-
-            if (parse_wait(fd, &delay) != 0) {
-                fprintf(stderr,
-                        "Invalid wait command. See H (help) for usage.\n");
-                continue;
-            }
-
-            datacenter_wait(delay);
-            break;
-
-        case CMD_INVALID:
-            fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
-            break;
-        
-        //DELETE *maybe* daqui p baixo
-        case CMD_HELP:
-            printf(
-                "Spaces between arguments are allowed, but not after "
-                "command end.\n"
-                "Available commands:\n"
-                " D <VM_TYPE_ID> <INPUT_FOLDER> <EXECUTABLE_PATH> "
-                "<RAM_NEEDED> <DISK_NEEDED> <VCPU_NEEDED_COUNT>\n"
-                " R <RESERVATION_ID> [<VM_TYPE_ID> <COUNT> <SERVER_ID>]+\n"
-                " A <RESERVATION_ID>\n"
-                " L\n"
-                " E <DELAY_MS>\n"
-                " H\n");
-            break;
-
-        case CMD_EMPTY:
-            break;
-
-        case EOC:
-            close(fd);
-            runningfile = 0;
-            break;
-        }
+        break;
     }
+
+    case CMD_RESERVE: {
+        Reservation reservation = {0};
+
+        size_t num_items =
+            parse_reserve_bin(fd, &reservation);
+
+        if (num_items == 0) {
+            fprintf(
+                stderr,
+                "Invalid reserve command. See H (help) for usage.\n");
+            return -1;
+        }
+
+        if (datacenter_reserve(dc, &reservation) != 0) {
+            fprintf(stderr, "Failed to reserve VMs.\n");
+            result = 1;
+        }
+
+        printf("Reservation made successfully!\n");
+
+        // criar pasta da reserva
+        char reserve_dir[MAX_PATH_SIZE];
+        if (new_dir_reserve((&reservation)->id, reserve_dir) < 0) {
+            result = 1;
+        }
+
+        for (size_t vm_index = 0; vm_index < reservation.num_vms;
+                vm_index++) {
+            VM *vm = reservation.vms[vm_index];
+            char vm_dir[MAX_PATH_SIZE];
+            // criar pasta da VM
+            if (new_dir_vm(vm->id, reserve_dir, vm_dir) < 0) {
+                result = 1;
+            }
+            // transferir pasta inputs->pasta vm
+            if (transferir_inputs(vm->type->input_folder, vm_dir)) {
+                result = 1;
+            };
+        }
+
+        break;
+    }
+
+    case CMD_EXECUTE:
+        char id[MAX_STRING_SIZE];
+
+        if (parse_execute_bin(fd, id) != 0) {
+            fprintf(
+                stderr,
+                "Invalid execute command. See H (help) for usage.\n");
+            return -1;
+        }
+
+        if (datacenter_execute(dc, id, personal_cores) != 0) {
+            fprintf(stderr, "Failed to execute reservation.\n");
+            result = 1;
+        }
+
+        printf("Finished reservation execution!\n");
+
+        break;
+
+    case CMD_LIST:
+        if (datacenter_list(dc) != 0) {
+            fprintf(stderr, "Failed to list VMs.\n");
+            return -1;
+        }
+
+        break;
+    //DELETE maybe
+    case CMD_WAIT:
+        unsigned int delay;
+
+        if (parse_wait(fd, &delay) != 0) {
+            fprintf(stderr,
+                    "Invalid wait command. See H (help) for usage.\n");
+            return -1;
+        }
+
+        datacenter_wait(delay);
+        break;
+
+    case CMD_INVALID:
+        fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
+        break;
+    
+    //DELETE *maybe* daqui p baixo
+    case CMD_HELP:
+        printf(
+            "Spaces between arguments are allowed, but not after "
+            "command end.\n"
+            "Available commands:\n"
+            " D <VM_TYPE_ID> <INPUT_FOLDER> <EXECUTABLE_PATH> "
+            "<RAM_NEEDED> <DISK_NEEDED> <VCPU_NEEDED_COUNT>\n"
+            " R <RESERVATION_ID> [<VM_TYPE_ID> <COUNT> <SERVER_ID>]+\n"
+            " A <RESERVATION_ID>\n"
+            " L\n"
+            " E <DELAY_MS>\n"
+            " H\n");
+        break;
+
+    case CMD_EMPTY:
+        break;
+
+    case EOC:
+        close(fd);
+        break;
+        }
     return;
 }
 
@@ -380,15 +381,8 @@ int main(int argc, char **argv) {
         //ciclo ler->executar(run_command)->responder->ler->...
         ssize_t ret_read_pedido = 1;
         while(ret_read_pedido != 0){
-            char comando_string[MAX_PATH_SIZE*4];
-            if(bytes_to_string_command(pedido_fd, comando_string) != 0){
-                //fechou o pipe ou erro leitura, depois ver melhor como separar os casos
-                return -1;
-            }
-
-            //leitura/execução
-            //run_command(comando_string, &dc, personal_cores);
-
+            
+            
             //enviar resposta 
             }
         }

@@ -416,6 +416,25 @@ int parse_define(int fd, VMType *vm)
   return 0;
 }
 
+int parse_define_bin(int fd, VMType *vm_type) {
+    VMType tmp = {0};
+
+    if (read_all(fd, tmp.id, MAX_STRING_SIZE) != 0) return 1;
+    if (read_all(fd, tmp.input_folder, MAX_PATH_SIZE) != 0) return 1;
+    if (read_all(fd, tmp.exec_path, MAX_PATH_SIZE) != 0) return 1;
+    if (read_all(fd, &tmp.required.ram, sizeof(size_t)) != 0) return 1;
+    if (read_all(fd, &tmp.required.disk, sizeof(size_t)) != 0) return 1;
+    if (read_all(fd, &tmp.required.cpu, sizeof(double)) != 0) return 1;
+
+    // garantir que as strings acabam em '\0'
+    tmp.id[MAX_STRING_SIZE - 1] = '\0';
+    tmp.input_folder[MAX_PATH_SIZE - 1] = '\0';
+    tmp.exec_path[MAX_PATH_SIZE - 1] = '\0';
+
+    *vm_type = tmp;
+    return 0;
+}
+
 size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs)
 {
   char delimiter;
@@ -469,6 +488,30 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs)
   return reservation->items_count;
 }
 
+int parse_reserve_bin(int fd, Reservation *reservation) {
+    Reservation tmp = {0};
+
+    if (read_all(fd, tmp.id, MAX_STRING_SIZE) != 0) return 1;
+    if (read_all(fd, &tmp.items_count, sizeof(size_t)) != 0) return 1;
+
+    if (tmp.items_count == 0 || tmp.items_count > MAX_RESERVATIONS_ITEMS)
+        return 1;
+
+    for (size_t i = 0; i < tmp.items_count; i++) {
+        if (read_all(fd, tmp.items[i].vm_type_id, MAX_STRING_SIZE) != 0) return 1;
+        if (read_all(fd, &tmp.items[i].amount, sizeof(size_t)) != 0) return 1;
+        if (read_all(fd, &tmp.items[i].server_id, sizeof(size_t)) != 0) return 1;
+    }
+
+    // garantir que as strings acabam em '\0', venha o que vier do pipe
+    tmp.id[MAX_STRING_SIZE - 1] = '\0';
+    for (size_t i = 0; i < tmp.items_count; i++)
+        tmp.items[i].vm_type_id[MAX_STRING_SIZE - 1] = '\0';
+
+    *reservation = tmp;
+    return 0;
+}
+
 int parse_execute(int fd, char *id)
 {
   char delimiter;
@@ -482,6 +525,16 @@ int parse_execute(int fd, char *id)
 
   strncpy(id, buf, MAX_STRING_SIZE);
   return 0;
+}
+
+int parse_execute_bin(int fd, char *reservation_id) {
+    char tmp[MAX_STRING_SIZE];
+
+    if (read_all(fd, tmp, MAX_STRING_SIZE) != 0) return 1;
+    tmp[MAX_STRING_SIZE - 1] = '\0';
+
+    strcpy(reservation_id, tmp);
+    return 0;
 }
 
 int parse_wait(int fd, unsigned int *delay)
