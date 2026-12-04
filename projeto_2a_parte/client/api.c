@@ -233,34 +233,98 @@ int cloudIst_define(VMType vm_type) {
         write_all(request, &disk, sizeof(disk)) != 1 ||
         write_all(request, &cpu, sizeof(cpu)) != 1){
         return 1;
-        }
+    }
     
-        char result = 1;
-        if (read_all(response, &result, sizeof(result)) != 1){
-            return 1;
-        }
+    char result = 1;
+    if (read_all(response, &result, sizeof(result)) != 1){
+        return 1;
+    }
+    if(result != 0){
+        return 1;
+    }
     return 0;
 }
 
-int cloudIst_reserve(Reservation reservation) {
-    (void) reservation;
-    //TODO: send reserve command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+int cloudIst_reserve(Reservation reservation){
+    char opcode = (char)RESERVE;
+    size_t count = reservation.items_count;
+    size_t i;
+
+    if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
+        write_all(request, reservation.id, MAX_STRING_SIZE) != 1 ||
+        write_all(request, &count, sizeof(count)) != 1){
+        return 1;
+    }
+
+    for (i = 0; i < count; i++){
+        char *vm_type_id = reservation.items[i].vm_type_id;
+        size_t amount = reservation.items[i].amount;
+        size_t server_id = reservation.items[i].server_id;
+        
+        if (write_all(request, &vm_type_id, sizeof(vm_type_id)) != 1 ||
+            write_all(request, &amount, sizeof(amount)) != 1 ||
+            write_all(request, &server_id, sizeof(server_id)) != 1){
+            return 1;
+        }
+
+        char result = 1;
+        if(read_all(response, &result, sizeof(result))){
+            return 1; 
+        }
+        if(result != 0){
+        return 1;
+    }
+    }
     return 0;
 }
 
 int cloudIst_run(char *reservation_id) {
-    (void) reservation_id;
-    //TODO: send run/arranca command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    char opcode = (char)EXE;
+    if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
+        write_all(request, reservation_id, MAX_STRING_SIZE != 1)){
+            return 1;
+    }
+
+    char result = 1;
+    if (read_all(response, &result, sizeof(result)) != 1){
+        return 1;
+    }
+    if(result != 0){
+        return 1;
+    }
     return 0;
 }
 
 int cloudIst_list_vms() {
-    //TODO: send List command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    char opcode = (char)LIST;
+    if (write_all(request, &opcode, sizeof(opcode)) != 1){
+        return 1;
+    }
 
-    //TODO: dont forget to print output to stdout using the format from function print_vm()
+    char result = 1;
+    size_t num_vms, i = 0;
+    if (read_all(response, &result, sizeof(result)) != 1 ||
+        read_all(response, &num_vms, sizeof(num_vms)) != 1){
+        return 1;
+    }
+
+    for (i; i < num_vms; i++){
+        char vm_id[MAX_VM_ID_STRING];
+        char vm_type_id[MAX_STRING_SIZE];
+        int client_id;
+        size_t server_id;
+        char vm_state;
+
+        if (read_all(response, vm_id, MAX_VM_ID_STRING) != 1 ||
+            read_all(response, vm_type_id, MAX_STRING_SIZE) != 1 ||
+            read_all(response, &client_id, sizeof(client_id)) != 1 ||
+            read_all(response, &server_id, sizeof(server_id)) != 1 ||
+            read_all(response, &vm_state, sizeof(vm_state)) != 1){
+            return 1;
+        }
+
+        print_vm(vm_id, vm_type_id, server_id, vm_state);
+    }   
     return 0;
 }
 
