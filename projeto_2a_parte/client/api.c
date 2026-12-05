@@ -11,21 +11,20 @@
 #include "api.h"
 #include "parser.h"
 
-static int request = -1;
-static int response = -1;
-static char client_req_path[MAX_PIPE_PATH_LENGTH];
-static char client_resp_path[MAX_PIPE_PATH_LENGTH];
+static int request = -1; // Canal de pedidos
+static int response = -1; // Canal de respostas
+static char client_req_path[MAX_PIPE_PATH_LENGTH]; // Caminho do FIFO de pedido
+static char client_resp_path[MAX_PIPE_PATH_LENGTH]; // Caminho do FIFO de resposta
 
-/* envia exatamente len bytes do buffer para file descriptor */
 static int write_all(int fd, void const *buf, size_t len){
-    size_t written = 0; // contador
+    size_t written = 0; // contador para bytes já escritos
     char const *data = (char const *)buf; 
 
     while (written < len){
-        char const *proximo = data + written;
+        char const *next = data + written;
         size_t bytes_left = len - written;
 
-        ssize_t sent = write(fd, proximo, bytes_left);
+        ssize_t sent = write(fd, next, bytes_left);
         if (sent < 0){
             if (errno == EINTR) continue;
             perror("[ERR]: write failed");
@@ -37,7 +36,7 @@ static int write_all(int fd, void const *buf, size_t len){
 }
 
 static int read_all(int fd, void *buf, size_t len){
-    size_t tot_read = 0;
+    size_t tot_read = 0; // contador para bytes já lidos 
     char *data = (char *)buf;
 
     while(tot_read < len){
@@ -89,6 +88,7 @@ void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) 
                 convert_vm_state_to_string((VMState) vm_state));
 }
 
+/* Liga o cliente ao servidor*/
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id) {
 
     if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH || strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH){
@@ -96,9 +96,11 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         return 1;
     }
 
+    // Guarda os caminhos pra usar no envio e apagar no disconnect
     strcpy(client_req_path, req_pipe_path);
     strcpy(client_resp_path, resp_pipe_path);
 
+    // Apaga os FIFOS antigos com o mesmo nome e cria o FIFO de pedido e de resposta
     if (unlink(req_pipe_path) != 0 && errno != ENOENT) {
         perror("[ERR]: unlink failed");
         return 1;
@@ -121,6 +123,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         return 1;
     }
 
+    // Abre o pipe do servidor
     int reg_req = open(server_pipe_path, O_WRONLY);
     if (reg_req == -1) {
         perror("[ERR]: open failed");
@@ -128,7 +131,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         unlink(resp_pipe_path);
         return 1;
     }
-    char opcode = (char)CONNECT;
+    char opcode = (char)CONNECT; // Apanha o opcode
     
     if (write_all(reg_req, &opcode, sizeof(opcode)) != 1 ||
         write_all(reg_req, client_req_path, MAX_PIPE_PATH_LENGTH) != 1 ||
@@ -142,6 +145,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
 
     close(reg_req);
 
+    // Abre o canal de pedidos e o de respostas
     request = open(client_req_path, O_WRONLY);
     if (request == -1) {
             perror("[ERR]: open request failed");
@@ -149,7 +153,6 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
             unlink(client_resp_path);
             return 1;
     }
-
     response = open(client_resp_path, O_RDONLY);
     if (response == -1) {
             perror("[ERR]: open request failed");
@@ -178,6 +181,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         return 1;
     }
 
+    // Se o servidor recusou a ligação limpa tudp
     if (result != 0){
         close(request);
         close(response);
@@ -193,19 +197,21 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     return 0;
 }
 
-
+/* Termina a ligação com o servidor */
 int cloudIst_disconnect(void){
-    char opcode = (char)DISCONNECT;
+    char opcode = (char)DISCONNECT; // Apanha o opcode
     int final_ret = 0;
     if (write_all(request, &opcode, sizeof(opcode)) != 1){
         final_ret = 1;
     }
 
+    // Fecha os canais e marca-os como desligados
     close(request);
     close(response);
     request = -1;
     response = -1;
 
+    // Remove os FIFOS do sistema
     if (unlink(client_req_path) != 0 && errno != ENOENT) {
         perror("[ERR]: unlink failed");
         final_ret = 1;
@@ -219,7 +225,7 @@ int cloudIst_disconnect(void){
 }
 
 int cloudIst_define(VMType vm_type) {
-    char opcode = (char)DEFINE;
+    char opcode = (char)DEFINE; 
     size_t ram = vm_type.required.ram;
     size_t disk = vm_type.required.disk;
     double cpu = vm_type.required.cpu;
@@ -255,25 +261,24 @@ int cloudIst_reserve(Reservation reservation){
         write_all(request, &count, sizeof(count)) != 1){
         return 1;
     }
-
+    // Envia cada informação de cada reserva
     for (i = 0; i < count; i++){
         char *vm_type_id = reservation.items[i].vm_type_id;
         size_t amount = reservation.items[i].amount;
         size_t server_id = reservation.items[i].server_id;
         
-        if (write_all(request, &vm_type_id, sizeof(vm_type_id)) != 1 ||
+        if (write_all(request, &vm_type_id, MAX_STRING_SIZE) != 1 ||
             write_all(request, &amount, sizeof(amount)) != 1 ||
             write_all(request, &server_id, sizeof(server_id)) != 1){
             return 1;
         }
-
-        char result = 1;
-        if(read_all(response, &result, sizeof(result))){
-            return 1; 
-        }
-        if(result != 0){
-        return 1;
     }
+    char result = 1;
+    if(read_all(response, &result, sizeof(result)) != 1){
+        return 1; 
+    }
+    if(result != 0){
+        return 1;
     }
     return 0;
 }
@@ -281,7 +286,7 @@ int cloudIst_reserve(Reservation reservation){
 int cloudIst_run(char *reservation_id) {
     char opcode = (char)EXE;
     if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
-        write_all(request, reservation_id, MAX_STRING_SIZE != 1)){
+        write_all(request, reservation_id, MAX_STRING_SIZE) != 1){
             return 1;
     }
 
@@ -308,7 +313,7 @@ int cloudIst_list_vms() {
         read_all(response, &num_vms, sizeof(num_vms)) != 1){
         return 1;
     }
-
+    // Lê os campos de cada VM uma de cada vez
     for (i = 0; i < num_vms; i++){
         char vm_id[MAX_VM_ID_STRING];
         char vm_type_id[MAX_STRING_SIZE];
