@@ -92,7 +92,7 @@ void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) 
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id) {
 
     if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH || strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH){
-        perror("[ERR]: pipe name too long");
+        fprintf(stderr, "[ERR]: pipe name too long\n");
         return 1;
     }
 
@@ -155,7 +155,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     }
     response = open(client_resp_path, O_RDONLY);
     if (response == -1) {
-            perror("[ERR]: open request failed");
+            perror("[ERR]: open response failed");
             close(request);
             request = -1;
             unlink(client_req_path);
@@ -267,7 +267,7 @@ int cloudIst_reserve(Reservation reservation){
         size_t amount = reservation.items[i].amount;
         size_t server_id = reservation.items[i].server_id;
         
-        if (write_all(request, &vm_type_id, MAX_STRING_SIZE) != 1 ||
+        if (write_all(request, vm_type_id, MAX_STRING_SIZE) != 1 ||
             write_all(request, &amount, sizeof(amount)) != 1 ||
             write_all(request, &server_id, sizeof(server_id)) != 1){
             return 1;
@@ -331,6 +331,9 @@ int cloudIst_list_vms() {
 
         print_vm(vm_id, vm_type_id, server_id, vm_state);
     }   
+    if (result != 0){
+        return 1;
+    }
     return 0;
 }
 
