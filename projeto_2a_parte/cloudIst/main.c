@@ -11,7 +11,7 @@
 #include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
-
+#include <signal.h>
 
 
 
@@ -97,15 +97,16 @@ void *waitGlobal(void *args){
 Recebe mensagem/comando do pipe
 Lógica de cada comando mantém-se
 */
-void run_command(int fd, DataCenter *dc, int personal_cores){
-    int result = 0;
+int run_command(int fd, DataCenter *dc, double personal_cores, char *result, unsigned int client_id,
+    char **list_resp, size_t *list_len){
     char opcode;
-    int ret = read(fd, &opcode, 1);
+    ssize_t ret = read(fd, &opcode, 1);
     if(ret == 0) return -1; //fechou o pipe
     if(ret < 1) return -1; //erro no read
     
     switch (opcode) {
-    case CMD_DEFINE: {
+    case DISCONNECT: return -1;
+    case DEFINE: {
         VMType vmtype;
 
         if (parse_define_bin(fd, &vmtype) != 0) {
@@ -114,41 +115,40 @@ void run_command(int fd, DataCenter *dc, int personal_cores){
                 "Invalid define command. See H (help) for usage.\n");
             return -1;
         }
+        
+        *result = 0;
 
         if (datacenter_define_VM(dc, &vmtype) != 0) {
             fprintf(stderr, "Failed to define VM.\n");
-            result = 1;
+            *result = 1;
         }
-
-        printf("VM successfully defined!\n");
 
         break;
     }
 
-    case CMD_RESERVE: {
+    case RESERVE: {
         Reservation reservation = {0};
 
-        size_t num_items =
-            parse_reserve_bin(fd, &reservation);
-
-        if (num_items == 0) {
+        if (parse_reserve_bin(fd, &reservation) != 0) {
             fprintf(
                 stderr,
                 "Invalid reserve command. See H (help) for usage.\n");
             return -1;
         }
-
+        reservation.client_id = client_id;
         if (datacenter_reserve(dc, &reservation) != 0) {
             fprintf(stderr, "Failed to reserve VMs.\n");
-            result = 1;
+            *result = 1;
+            return 0;
         }
 
-        printf("Reservation made successfully!\n");
+        *result = 0;
 
         // criar pasta da reserva
         char reserve_dir[MAX_PATH_SIZE];
         if (new_dir_reserve((&reservation)->id, reserve_dir) < 0) {
-            result = 1;
+            *result = 1;
+            return 0;
         }
 
         for (size_t vm_index = 0; vm_index < reservation.num_vms;
@@ -157,18 +157,18 @@ void run_command(int fd, DataCenter *dc, int personal_cores){
             char vm_dir[MAX_PATH_SIZE];
             // criar pasta da VM
             if (new_dir_vm(vm->id, reserve_dir, vm_dir) < 0) {
-                result = 1;
+                *result = 1;
             }
             // transferir pasta inputs->pasta vm
             if (transferir_inputs(vm->type->input_folder, vm_dir)) {
-                result = 1;
+                *result = 1;
             };
         }
-
         break;
     }
 
-    case CMD_EXECUTE:
+    case RUN: {
+        
         char id[MAX_STRING_SIZE];
 
         if (parse_execute_bin(fd, id) != 0) {
@@ -178,65 +178,33 @@ void run_command(int fd, DataCenter *dc, int personal_cores){
             return -1;
         }
 
+        *result = 0;
         if (datacenter_execute(dc, id, personal_cores) != 0) {
             fprintf(stderr, "Failed to execute reservation.\n");
-            result = 1;
+            *result = 1;
         }
 
-        printf("Finished reservation execution!\n");
 
         break;
+    }
 
-    case CMD_LIST:
-        if (datacenter_list(dc) != 0) {
-            fprintf(stderr, "Failed to list VMs.\n");
+    case LIST:
+        //to be changed
+        if (datacenter_list_bin(dc, list_resp, list_len) != 0) {
             return -1;
         }
 
         break;
-    //DELETE maybe
-    case CMD_WAIT:
-        unsigned int delay;
 
-        if (parse_wait(fd, &delay) != 0) {
-            fprintf(stderr,
-                    "Invalid wait command. See H (help) for usage.\n");
-            return -1;
-        }
-
-        datacenter_wait(delay);
-        break;
-
-    case CMD_INVALID:
-        fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
-        break;
-    
-    //DELETE *maybe* daqui p baixo
-    case CMD_HELP:
-        printf(
-            "Spaces between arguments are allowed, but not after "
-            "command end.\n"
-            "Available commands:\n"
-            " D <VM_TYPE_ID> <INPUT_FOLDER> <EXECUTABLE_PATH> "
-            "<RAM_NEEDED> <DISK_NEEDED> <VCPU_NEEDED_COUNT>\n"
-            " R <RESERVATION_ID> [<VM_TYPE_ID> <COUNT> <SERVER_ID>]+\n"
-            " A <RESERVATION_ID>\n"
-            " L\n"
-            " E <DELAY_MS>\n"
-            " H\n");
-        break;
-
-    case CMD_EMPTY:
-        break;
-
-    case EOC:
-        close(fd);
-        break;
-        }
-    return;
+    default: 
+        return -1;
+    }
+    return 0;
 }
 
 int main(int argc, char **argv) {
+    signal(SIGPIPE, SIG_IGN);
+
     DataCenter dc;
     datacenter_init(&dc);
 
@@ -268,8 +236,9 @@ int main(int argc, char **argv) {
         return 1;
     }
     
-    if(strlen(argv[7]) > MAX_STRING_SIZE){
+    if(strlen(argv[7]) >= MAX_STRING_SIZE){
         fprintf(stderr, "Invalid command line arguments.\n");
+        return 1;
     }
     strcpy(fifo_reg_name, argv[7]);
 
@@ -291,7 +260,7 @@ int main(int argc, char **argv) {
     }
     
     /* create pipe */
-    if (mkfifo(fifo_reg_name, MAX_STRING_SIZE) != 0) {
+    if (mkfifo(fifo_reg_name, 0640) != 0) {
         perror("[ERR]: mkfifo failed");
         exit(EXIT_FAILURE);
     }
@@ -335,58 +304,62 @@ int main(int argc, char **argv) {
             exit(EXIT_FAILURE);
         }
 
-        //leitura e conversão para texto da mensagem de connect
-        char comando_register_string[MAX_PATH_SIZE*4];
-        if(bytes_to_string_command(register_pipe_fd, comando_register_string) != 0){
-            //fechou o pipe ou erro leitura, depois ver melhor como separar os casos
-            return -1;
-        }
-        //parse da mensagem (em texto) recebida
+
+        //parse da mensagem de registo
         char fifo_pedido[MAX_STRING_SIZE];
         char fifo_resposta[MAX_STRING_SIZE];
-        int client_id = parse_register_message(comando_register_string, fifo_pedido, fifo_resposta);
-        client_id++; //SO PARA COMPILAR - APAGAR ASSIM QUE FOR PRECISO USAR
-
-
-        //abrir pipe resposta fd
-        int resposta_fd = open(fifo_resposta, O_WRONLY);
-        if (resposta_fd == -1) {
-            perror("[ERR]: open failed");
-            exit(EXIT_FAILURE);
+        unsigned int client_id;
+        if(read_connect(register_pipe_fd, fifo_pedido, fifo_resposta, &client_id) != 0){
+            close(register_pipe_fd);
+            continue;
         }
+        close(register_pipe_fd);
 
-        //mandar resposta do registo pelo fifo de resposta
-        //FIX é suposto mandar por bytes e não por texto
-        char reply[MAX_PATH_SIZE];
-        snprintf(reply, MAX_STRING_SIZE, "0 %d %d %d %.2f", (int)dc.num_servers, (int)ram, (int)disk, cpu);
-        size_t len = strlen(reply);
-        size_t written = 0;
-        while (written < len) {
-            ssize_t ret_write = write(resposta_fd, reply + written, len - written);
-            if (ret_write < 0) {
-                perror("[ERR]: write failed");
-                exit(EXIT_FAILURE);
-            }
-            written += (size_t)ret_write;
-        }
-
-        
         //abrir pedido fd
         int pedido_fd = open(fifo_pedido, O_RDONLY);
         if (pedido_fd == -1) {
             perror("[ERR]: open failed");
-            exit(EXIT_FAILURE);
+            continue;
+        }
+        
+        //abrir pipe resposta fd
+        int resposta_fd = open(fifo_resposta, O_WRONLY);
+        if (resposta_fd == -1) {
+            perror("[ERR]: open failed");
+            close(pedido_fd);
+            continue;
+        }
+        
+        //mandar resposta do registo pelo fifo de resposta
+        if(send_connect_reply(resposta_fd, 0, dc.num_servers, ram, disk, cpu) != 0){
+            close(pedido_fd);
+            close(resposta_fd);
+            continue;
         }
         
         //ciclo ler->executar(run_command)->responder->ler->...
-        ssize_t ret_read_pedido = 1;
-        while(ret_read_pedido != 0){
-            
-            
-            //enviar resposta 
+        char result;
+        char *list_resp = NULL;
+        size_t list_len = 0;
+        while(run_command(pedido_fd, &dc, personal_cores, &result, client_id, &list_resp, &list_len) == 0){
+            int w;
+            if(list_resp != NULL){
+                w = write_all(resposta_fd, list_resp, list_len);
+                free(list_resp);
+                list_resp = NULL;
             }
+            else {
+                w = write_all(resposta_fd, &result, sizeof(char));
+            }
+            if(w != 0) break; //desapareceu
         }
+
+        //fim da sessão
+        close(pedido_fd);
+        close(resposta_fd);
+        datacenter_remove_pending(&dc, client_id);
     }
+}
 
     /*Encerramento do dc por tratar, supostamente é para lidar com o signal de ctrl c
     Por agora fica unreachable (por isso comentado)

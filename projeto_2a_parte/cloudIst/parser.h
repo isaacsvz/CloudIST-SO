@@ -124,26 +124,13 @@ int parse_execute_bin(int fd, char *reservation_id);
  */
 int parse_wait(int fd, unsigned int *delay);
 
-/**
- * @brief Receives a request to register message and fills out the respective
- *  fifo's name's. Returns client id
- * 
- * @param message 
- * @param fifo_pedido       
- * @param fifo_resposta 
- * @return int 
- */
-int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta);
+int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta, unsigned int *client_id);
 
-/**
- * @brief Converts the raw bytes from a pipe to a cloudIST command as a string
- * Really tricky function, make sure the message in the file is as expected according 
- * to the opcode
- * The bug might very well be here
- * @param opcode 
- * @param fd 
- * @param comando 
- */
-int bytes_to_string_command(int fd, char *comando);
+int send_connect_reply(int resposta_fd, char result, size_t num_servers,
+                       size_t ram, size_t disk, double cpu);
+                       
+int read_all(int fd, void *buf, size_t n);
+
+int write_all(int fd, const void *buf, size_t n);
 
 #endif // PARSER__H

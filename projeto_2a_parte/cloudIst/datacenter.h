@@ -22,10 +22,20 @@ typedef enum {
     VM_STATE_TERMINATED // wait() called, process finished
 } VMState;
 
+typedef enum {
+    CONNECT = 1,
+    DISCONNECT,
+    DEFINE,
+    RESERVE,
+    RUN,
+    LIST,
+} Opcode;
+
 typedef struct Server Server;
 
 typedef struct VM {
     char id[MAX_VM_ID_STRING]; // VM id. eg: "R1_V1_1"
+    unsigned int client_id;
     VMType *type;              // VM type.
     Server *server;            // Server where the VM is placed.
     pid_t pid;                 // PID of executable file.
@@ -60,6 +70,7 @@ typedef struct ReservationPair {
 
 typedef struct Reservation {
     char id[MAX_STRING_SIZE]; // id of reservation.
+    unsigned int client_id;
 
     ReservationItem items[MAX_RESERVATIONS_ITEMS]; // List of reservations items
     size_t items_count;
@@ -145,6 +156,17 @@ int datacenter_reserve(DataCenter *dc, Reservation *reservation);
 int datacenter_list(DataCenter *dc);
 
 /**
+ * @brief Monta dinâmicamente as informações das VM's num buffer
+ * Quem chama tem de fazer free do out
+ * 
+ * @param dc 
+ * @param out 
+ * @param out_len 
+ * @return int 
+ */
+int datacenter_list_bin(DataCenter *dc, char **out, size_t *out_len);
+
+/**
  * Executes a reservation, launching the VMs.
  *
  * @param dc Pointer to a Data Center.
@@ -162,5 +184,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id,
  * @param delay_ms Delay in ms.
  */
 void datacenter_wait(unsigned int delay_ms);
+
+void datacenter_remove_pending(DataCenter *dc, unsigned int client_id);
 
 #endif // DATACENTER__H

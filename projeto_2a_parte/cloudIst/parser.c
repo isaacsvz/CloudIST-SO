@@ -416,6 +416,26 @@ int parse_define(int fd, VMType *vm)
   return 0;
 }
 
+int read_all(int fd, void *buf, size_t n) {
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = read(fd, (char *)buf + got, n - got);
+        if (r <= 0) return -1;            // erro ou EOF a meio da mensagem
+        got += (size_t)r;
+    }
+    return 0;
+}
+
+int write_all(int fd, const void *buf, size_t n) {
+    size_t sent = 0;
+    while (sent < n) {
+        ssize_t w = write(fd, (const char *)buf + sent, n - sent);
+        if (w < 0) return -1;
+        sent += (size_t)w;
+    }
+    return 0;
+}
+
 int parse_define_bin(int fd, VMType *vm_type) {
     VMType tmp = {0};
 
@@ -552,239 +572,37 @@ int parse_wait(int fd, unsigned int *delay)
   return 0;
 }
 
-int parse_register_message(char* message, char* fifo_pedido, char* fifo_resposta){
-  int i = 0;
-  //searches for beginning of request's pipe name
-  while(message[i] != ' ') i++;
-  i++;
-  //copies it
-  int j = 0;
-  while(message[i] != ' '){
-    fifo_pedido[j] = message[i];
-    i++;
-    j++;
-  }
-  fifo_pedido[j] = '\0';
-  
-  //searches for beginning of replies's pipe name
-  while(message[i] != ' ') i++;
-  i++;
-  //copies it
-  j = 0;
-  while(message[i] != ' '){
-    fifo_resposta[j] = message[i];
-    i++;
-    j++;
-} 
-fifo_resposta[j] = '\0';
+int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta, 
+                  unsigned int *client_id){
 
-//client id
-i++;
-return message[i] - '0';
-}
-
-int bytes_to_int(int fd){
-
-  int num;
-  size_t restantes = sizeof(int);
-  char *p = (char *)&num;
-  while (restantes > 0) {
-      ssize_t n = read(fd, p, restantes);
-      if (n < 0) {
-          if (errno == EINTR) continue;
-          return -1; // erro de leitura
-      }
-      if (n == 0) {
-          return 0; // EOF antes de completar o int
-      }
-      p += (size_t)n;
-      restantes -= (size_t)n;
-  }
-  return num;
-}
-
-int bytes_to_size_t(int fd, size_t *out) {
-    size_t val;
-    size_t restantes = sizeof(size_t);
-    char *p = (char *)&val;
-
-    while (restantes > 0) {
-        ssize_t n = read(fd, p, restantes);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            return -1; // erro de leitura
-        }
-        if (n == 0) {
-            return 0; // EOF antes de completar o size_t
-        }
-        p += (size_t)n;
-        restantes -= (size_t)n;
-    }
-
-    *out = val;
-    return 1; // leu exatamente sizeof(size_t) bytes
-}
-
-int bytes_to_double(int fd, double *out) {
-    double val;
-    size_t restantes = sizeof(double);
-    char *p = (char *)&val;
-
-    while (restantes > 0) {
-        ssize_t n = read(fd, p, restantes);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            return -1; // erro de leitura
-        }
-        if (n == 0) {
-            return 0; // EOF antes de completar o double
-        }
-        p += (size_t)n;
-        restantes -= (size_t)n;
-    }
-
-    *out = val;
-    return 1; // leu exatamente sizeof(double) bytes
-}
-
-int bytes_to_string_sword(int fd, char *string){
-  char character;
-  int i = 0;
-  ssize_t ret;
-  
-  int useful_bytes_read = 0;
-  while(i < MAX_STRING_SIZE -1){
-    ret = read(fd, &character, 1);
-    if(ret == 0) break; //fechou o pipe
-    if(ret < 1) return -1; //erro no read
-    if(character == '\0') break;
-    string[i] = character;
-    useful_bytes_read++;
-    i++;
-  }
-  string[i] = '\0';
-
-  //clear os 0's restantes
-  for(int j = 0; j < MAX_STRING_SIZE - useful_bytes_read - 1; j++){
-    ret = read(fd, &character, 1);
-    if(ret < 1) return -1; //erro no read
-  }
-
-  return 0;
-}
-
-int bytes_to_string_bword(int fd, char *string){
-  char character;
-  int i = 0;
-  ssize_t ret;
-  
-  int useful_bytes_read = 0;
-  while(i < MAX_PATH_SIZE -1){
-    ret = read(fd, &character, 1);
-    if(ret == 0) break; //fechou o pipe
-    if(ret < 1) return -1; //erro no read
-    if(character == '\0') break;
-    string[i] = character;
-    useful_bytes_read++;
-    i++;
-  }
-  string[i] = '\0';
-
-  //clear os 0's restantes
-  for(int j = 0; j < MAX_PATH_SIZE - useful_bytes_read - 1; j++){
-    ret = read(fd, &character, 1);
-    if(ret < 1) return -1; //erro no read
-  }
-
-  return 0;
-}
-
-
-int bytes_to_string_command(int fd, char *comando){
   char opcode;
-  ssize_t ret = (ssize_t)read(fd, &opcode, sizeof(char));
-  if(ret < 1) return -1; //erro no read
-  switch(opcode){
-    case '1': {
-      /*
-      aqui não é exatamente "command" mas sim "to_string" 
-      para depois a main fazer o parse e usar as pipes dadas
-      */
-      char pipe_pedidos[MAX_STRING_SIZE];
-      char pipe_respostas[MAX_STRING_SIZE];
-      if((bytes_to_string_sword(fd, pipe_pedidos)) < 0) return -1;
-      if((bytes_to_string_sword(fd, pipe_respostas)) < 0) return -1;
-      int client_id = bytes_to_int(fd);
-      if(client_id <= 0) return -1;
-      char string[MAX_STRING_SIZE*4];
-      snprintf(string, MAX_STRING_SIZE*4, "1 %s %s %d", pipe_pedidos, pipe_respostas, client_id);
-      strcpy(comando, string);
-      break;
-    }
-    case '2': {break;}
-    case '3': {
-      char type_id[MAX_PATH_SIZE];
-      char input_folder[MAX_PATH_SIZE];
-      char exec_path[MAX_PATH_SIZE];
-      size_t ram;
-      size_t disk;
-      double cpu;
-      if((bytes_to_string_bword(fd, type_id)) < 0) return -1;
-      if((bytes_to_string_bword(fd, input_folder)) < 0) return -1;
-      if((bytes_to_string_bword(fd, exec_path)) < 0) return -1;
-      if((bytes_to_size_t(fd, &ram)) < 0) return -1;
-      if((bytes_to_size_t(fd, &disk)) < 0) return -1;
-      if((bytes_to_double(fd, &cpu)) < 0) return -1;
+  if (read_all(register_fd, &opcode, sizeof(char)) != 0) return -1;
+  if (opcode != CONNECT) return -1;
+  if (read_all(register_fd, fifo_pedido, MAX_STRING_SIZE) != 0) return -1;
+  if (read_all(register_fd, fifo_resposta, MAX_STRING_SIZE) != 0) return -1;
+  if (read_all(register_fd, client_id, sizeof(unsigned int)) != 0) return -1;
 
-      char string[MAX_STRING_SIZE*4];
-      snprintf(string, MAX_PATH_SIZE*4, "D %s %s %s %zu %zu %.2f", 
-          type_id, input_folder, exec_path, ram, disk, cpu);
-      strcpy(comando, string);
-
-      break;
-    }
-    case '4': {
-      char res_id[MAX_STRING_SIZE];
-      size_t items_count = 0;
-      char current_item[MAX_STRING_SIZE*2];
-      char current_vmtype[MAX_STRING_SIZE];
-      size_t current_amount;
-      size_t current_server_id;
-      char str[MAX_PATH_SIZE * 2] = "";
-      size_t cap = sizeof(str);
-  
-      if((bytes_to_string_sword(fd, res_id)) < 0) return -1;
-      snprintf(str, cap, "R %s", res_id);
-
-      if((bytes_to_size_t(fd, &items_count)) <= 0) return -1;
-
-      for(size_t i = 0; i < items_count; i++){
-        if((bytes_to_string_sword(fd, current_vmtype)) < 0) return -1;
-        if((bytes_to_size_t(fd, &current_amount)) <= 0) return -1;
-        if((bytes_to_size_t(fd, &current_server_id)) <= 0) return -1;
-        snprintf(current_item, MAX_STRING_SIZE*2, "%s %zu %zu", 
-              current_vmtype, current_amount, current_server_id);
-        //concatenar a string atual ao novo item
-        size_t used = strlen(str);
-        if (used + 1 >= cap) break;
-        strncat(str, " ", cap - used - 1);
-        used = strlen(str);
-
-        if (used + 1 < cap) {
-            strncat(str, current_item, cap - used - 1);
-        }
-      }
-      snprintf(comando, MAX_PATH_SIZE*4, "%s", str);
-      break;
-    }
-    case '5': {
-      char res_id[MAX_STRING_SIZE];
-      if(bytes_to_string_sword(fd, res_id) < 0) return -1;
-      char string[MAX_STRING_SIZE*4];
-      snprintf(string, MAX_STRING_SIZE*4, "A %s", res_id);
-      strcpy(comando, string);
-      break;
-    }
-  }
+  fifo_pedido[MAX_STRING_SIZE - 1] = '\0';
+  fifo_resposta[MAX_STRING_SIZE - 1] = '\0';
   return 0;
+}
+
+// (char) result | (size_t) num_servers | (size_t) ram | (size_t) disk | (double) cpus
+int send_connect_reply(int resposta_fd, char result, size_t num_servers,
+                       size_t ram, size_t disk, double cpu) {
+    char reply[sizeof(char) + 3 * sizeof(size_t) + sizeof(double)];
+    size_t off = 0;
+
+    memcpy(reply + off, &result, sizeof(char));
+    off += sizeof(char);
+    memcpy(reply + off, &num_servers, sizeof(size_t));   
+    off += sizeof(size_t);
+    memcpy(reply + off, &ram, sizeof(size_t));           
+    off += sizeof(size_t);
+    memcpy(reply + off, &disk, sizeof(size_t));          
+    off += sizeof(size_t);
+    memcpy(reply + off, &cpu, sizeof(double));           
+    off += sizeof(double);
+
+    return write_all(resposta_fd, reply, off);
 }

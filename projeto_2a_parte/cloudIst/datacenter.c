@@ -7,6 +7,9 @@
 #include <time.h>
 #include <pthread.h>
 
+#define LIST_ENTRY_SIZE (44 + MAX_STRING_SIZE + sizeof(int) + sizeof(size_t) + sizeof(char))
+#define LIST_HEADER_SIZE (sizeof(char) + sizeof(size_t))
+
 
 void datacenter_init(DataCenter *dc) {
     dc->servers = NULL;
@@ -312,8 +315,96 @@ int datacenter_list(DataCenter *dc) {
     return 0;
 }
 
+
+int datacenter_list_bin(DataCenter *dc, char **out, size_t *out_len) {
+    // o máximo possível de VMs: todos os servidores cheios
+    size_t max_vms = dc->num_servers * MAX_HOSTED_VMS;
+    char *buf = malloc(LIST_HEADER_SIZE + max_vms * LIST_ENTRY_SIZE);
+    if (buf == NULL) return 1;
+
+    size_t off = LIST_HEADER_SIZE;   // o cabeçalho é preenchido no fim
+    size_t num_vms = 0;
+
+    for (size_t i = 0; i < dc->num_servers; i++) {
+        Server *server = &dc->servers[i];
+
+        pthread_rwlock_rdlock(&server->rwlock);
+        for (size_t j = 0; j < server->num_hosted_vms; j++) {
+            VM *vm = server->hosted_vms[j];
+            int client_id = (int)vm->client_id;
+            char state = (char)vm->state;
+
+            memcpy(buf + off, vm->id, 44);                   
+            off += 44;
+            memcpy(buf + off, vm->type->id, MAX_STRING_SIZE); 
+            off += MAX_STRING_SIZE;
+            memcpy(buf + off, &client_id, sizeof(int));      
+            off += sizeof(int);
+            memcpy(buf + off, &server->id, sizeof(size_t));  
+            off += sizeof(size_t);
+            memcpy(buf + off, &state, sizeof(char));         
+            off += sizeof(char);
+            
+            num_vms++;
+        }
+        pthread_rwlock_unlock(&server->rwlock);
+    }
+
+    // cabeçalho: result = 0 e o número de VMs
+    char result = 0;
+    memcpy(buf, &result, sizeof(char));
+    memcpy(buf + sizeof(char), &num_vms, sizeof(size_t));
+
+    *out = buf;
+    *out_len = off;
+    return 0;
+}
+
 void datacenter_wait(unsigned int delay_ms) {
     struct timespec delay =
         (struct timespec){delay_ms / 1000, (delay_ms % 1000) * 1000000};
     nanosleep(&delay, NULL);
+}
+
+void datacenter_remove_pending(DataCenter *dc, unsigned int client_id) {
+    VM *vms[MAX_RESERVATION_VMS];
+    size_t num_vms = 0;
+
+    //lock do dc: encontrar a reserva PENDING deste cliente,
+    //guardar as VMs e tirá-la da lista
+    pthread_rwlock_wrlock(&dc->rwlock);
+    for (size_t i = 0; i < dc->num_reservations; i++) {
+        Reservation *res = &dc->reservations[i];
+        if (res->client_id == client_id && res->state == RES_STATE_PENDING) {
+            num_vms = res->num_vms;
+            for (size_t k = 0; k < num_vms; k++)
+                vms[k] = res->vms[k];
+
+            memmove(&dc->reservations[i], &dc->reservations[i + 1],
+                    (dc->num_reservations - i - 1) * sizeof(Reservation));
+            dc->num_reservations--;
+            break;      // só há uma reserva por sessão
+        }
+    }
+    pthread_rwlock_unlock(&dc->rwlock);
+
+    //Com o lock de cada servidor: devolver recursos, tirar de hosted_vms, libertar
+    for (size_t k = 0; k < num_vms; k++) {
+        VM *vm = vms[k];
+        Server *server = vm->server;
+
+        pthread_rwlock_wrlock(&server->rwlock);
+        resources_add(&server->available, vm->type->required);
+        for (size_t j = 0; j < server->num_hosted_vms; j++) {
+            if (server->hosted_vms[j] == vm) {
+                memmove(&server->hosted_vms[j], &server->hosted_vms[j + 1],
+                        (server->num_hosted_vms - j - 1) * sizeof(VM *));
+                server->num_hosted_vms--;
+                break;
+            }
+        }
+        pthread_rwlock_unlock(&server->rwlock);
+
+        free(vm);
+    }
 }
