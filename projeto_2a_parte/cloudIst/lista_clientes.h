@@ -13,12 +13,16 @@ typedef struct {
 } SessionRequest;
 
 typedef struct{
+    size_t entra;
+    size_t sai;
+} Porta;
+
+typedef struct{
     SessionRequest *positions;   
     size_t capacity;         
-    size_t ocupied;           
-    size_t entra; 
-    size_t sai; 
-
+    size_t occupied;           
+    
+    Porta porta;
     
     pthread_mutex_t trinco;
     pthread_cond_t  ha_espaco;
@@ -27,9 +31,9 @@ typedef struct{
 
 int lista_clientes_init(lista_clientes *fila, size_t capacity);
 
-void lista_clientes_push(lista_clientes *fila, const SessionRequest *request);
+void lista_clientes_push(lista_clientes *fila, const SessionRequest *cliente);
 
-void lista_clientes_pop(lista_clientes *fila, SessionRequest *request);
+void lista_clientes_pop(lista_clientes *fila, SessionRequest *cliente);
 
 void lista_clientes_destroy(lista_clientes *fila);
 
