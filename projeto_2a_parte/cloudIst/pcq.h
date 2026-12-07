@@ -6,14 +6,21 @@
 #include <sys/types.h>
 #include "constants.h" 
 
-type struct {
+typedef struct {
+    char fifo_pedido[MAX_STRING_SIZE];
+    char fifo_resposta[MAX_STRING_SIZE];
+    unsigned int client_id;
+} SessionRequest;
+
+
+typedef struct {
     char request_fifo[MAX_STRING_SIZE];
     char response_fifo[MAX_STRING_SIZE];
     unsigned int client_id;
 } Connect;
 
 typedef struct{
-    Connect *positions;   
+    SessionRequest *positions;   
     size_t capacity;         
     size_t ocupied;           
     size_t next; 
@@ -25,10 +32,10 @@ typedef struct{
 
 int pcq_init(pcq_t *fila, size_t capacity);
 
-void pcq_push(pcq_t *fila, const Connect *request);
+void pcq_push(pcq_t *fila, const SessionRequest *request);
 
 void pcq_pop(pcq_t *fila, Connect *request);
 
-voide pcq_destroy(pcq_t *fila);
+void pcq_destroy(pcq_t *fila);
 
 #endif

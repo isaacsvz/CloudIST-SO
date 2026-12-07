@@ -202,6 +202,58 @@ int run_command(int fd, DataCenter *dc, double personal_cores, char *result, uns
     return 0;
 }
 
+void *worker_thread(void *args){
+    WorkerArgs *wa = args;
+    while(1){
+        SessionRequest req;        //request p tirar do buffer
+        //pcq_dequeue           usa variável de condição para dormir até aparecer um pedido no buffer
+        //abrir pedido fd
+        int pedido_fd = open(req.fifo_pedido, O_RDONLY);
+        if (pedido_fd == -1) {
+            perror("[ERR]: open failed");
+            continue;
+        }
+        
+        //abrir pipe resposta fd
+        int resposta_fd = open(req.fifo_resposta, O_WRONLY);
+        if (resposta_fd == -1) {
+            perror("[ERR]: open failed");
+            close(pedido_fd);
+            continue;
+        }
+        
+        //mandar resposta do registo pelo fifo de resposta
+        if(send_connect_reply(resposta_fd, 0, wa->dc->num_servers, wa->ram, wa->disk, wa->cpu) != 0){
+            close(pedido_fd);
+            close(resposta_fd);
+            continue;
+        }
+
+        //ciclo ler->executar(run_command)->responder->ler->...
+        char result;
+        char *list_resp = NULL;
+        size_t list_len = 0;
+        while(run_command(pedido_fd, wa->dc, wa->personal_cores, &result, req.client_id, &list_resp, &list_len) == 0){
+            int w;
+            if(list_resp != NULL){
+                w = write_all(resposta_fd, list_resp, list_len);
+                free(list_resp);
+                list_resp = NULL;
+            }
+            else {
+                w = write_all(resposta_fd, &result, sizeof(char));
+            }
+            if(w != 0) break; //desapareceu
+        }
+
+        //fim da sessão
+        close(pedido_fd);
+        close(resposta_fd);
+        datacenter_remove_pending(wa->dc, req.client_id);
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
 
@@ -276,19 +328,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     
-    //FIX server já não corre ficheiros
-    /*
-    (1.1)
-     *Não são criadas mais threads
-    (ciclo)
-    A thread atual lê do pipe os pedidos de connect e "inicia sessão" (id's e tal)
-    Abre (?) os pipes de pedido e resposta
-    (ciclo)
-    vai lendo os pedidos e dá-os ao "run_conf_file" que vai passar a run_command
-    até um dos pedidos ser disconnect 
-    (fim ciclo)
-    (fim ciclo)
-    */
+    
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
     for(;;){
@@ -309,55 +349,12 @@ int main(int argc, char **argv) {
         char fifo_pedido[MAX_STRING_SIZE];
         char fifo_resposta[MAX_STRING_SIZE];
         unsigned int client_id;
-        if(read_connect(register_pipe_fd, fifo_pedido, fifo_resposta, &client_id) != 0){
-            close(register_pipe_fd);
+        SessionRequest req;
+        if(read_connect(register_pipe_fd, req.fifo_pedido, req.fifo_resposta, &req.client_id) != 0){
             continue;
         }
-        close(register_pipe_fd);
+        //pcq_enqueue <- &queue, &req
 
-        //abrir pedido fd
-        int pedido_fd = open(fifo_pedido, O_RDONLY);
-        if (pedido_fd == -1) {
-            perror("[ERR]: open failed");
-            continue;
-        }
-        
-        //abrir pipe resposta fd
-        int resposta_fd = open(fifo_resposta, O_WRONLY);
-        if (resposta_fd == -1) {
-            perror("[ERR]: open failed");
-            close(pedido_fd);
-            continue;
-        }
-        
-        //mandar resposta do registo pelo fifo de resposta
-        if(send_connect_reply(resposta_fd, 0, dc.num_servers, ram, disk, cpu) != 0){
-            close(pedido_fd);
-            close(resposta_fd);
-            continue;
-        }
-        
-        //ciclo ler->executar(run_command)->responder->ler->...
-        char result;
-        char *list_resp = NULL;
-        size_t list_len = 0;
-        while(run_command(pedido_fd, &dc, personal_cores, &result, client_id, &list_resp, &list_len) == 0){
-            int w;
-            if(list_resp != NULL){
-                w = write_all(resposta_fd, list_resp, list_len);
-                free(list_resp);
-                list_resp = NULL;
-            }
-            else {
-                w = write_all(resposta_fd, &result, sizeof(char));
-            }
-            if(w != 0) break; //desapareceu
-        }
-
-        //fim da sessão
-        close(pedido_fd);
-        close(resposta_fd);
-        datacenter_remove_pending(&dc, client_id);
     }
 }
 

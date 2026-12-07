@@ -98,6 +98,17 @@ typedef struct DataCenter {
     pthread_rwlock_t rwlock;
 } DataCenter;
 
+typedef struct{
+    //queue
+    DataCenter *dc;
+    double personal_cores;
+    size_t ram, disk;
+    double cpu;
+} WorkerArgs;
+
+
+
+
 /**
  * Initializes a Data Center.
  *
