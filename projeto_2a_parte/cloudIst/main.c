@@ -1,5 +1,6 @@
 #include "constants.h"
 #include "datacenter.h"
+#include "lista_clientes.h"
 #include "parser.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -206,7 +207,8 @@ void *worker_thread(void *args){
     WorkerArgs *wa = args;
     while(1){
         SessionRequest req;        //request p tirar do buffer
-        //pcq_dequeue           usa variável de condição para dormir até aparecer um pedido no buffer
+        //usa variável de condição para dormir até aparecer um pedido no buffer
+        lista_clientes_pop(wa->queue, &req);           
         //abrir pedido fd
         int pedido_fd = open(req.fifo_pedido, O_RDONLY);
         if (pedido_fd == -1) {
@@ -328,33 +330,54 @@ int main(int argc, char **argv) {
         return 1;
     }
     
-    
+    //criar o buffer lista_clientes
+    lista_clientes queue;
+    if(lista_clientes_init(&queue, max_clients) != 0){
+        fprintf(stderr, "Failed to create queue.\n");
+        return 1;
+    }
+    //preparar os dados das trabalhadoras (struct args)
+    WorkerArgs wargs = {
+        .queue = &queue,
+        .dc = &dc,
+        .personal_cores = personal_cores,
+        .ram = ram,
+        .disk = disk,
+        .cpu = cpu,
+    };
+    //cria-as
+    pthread_t workers[max_clients];
+    for(size_t i = 0; i < max_clients; i++){
+        if(pthread_create(&workers[i], NULL, worker_thread, &wargs) != 0) {
+            fprintf(stderr, "Failed to create worker thread.\n");
+            return 1;
+        }
+    }
+
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
+
+    //lê os pedidos de registo
+    int register_pipe_fd = open(fifo_reg_name, O_RDONLY);
+    if (register_pipe_fd == -1) {
+        perror("[ERR]: open failed");
+        return 1;
+    }
+
+    //abertura para escrita para o pipe não fechar
+    int reg_dummy = open(fifo_reg_name, O_WRONLY);
+    if (reg_dummy == -1) {
+        perror("[ERR]: open failed");
+        return 1;
+    }
+    //parte "anfitriã"
     for(;;){
-        //lê os inicios de sessão
-        
-        /**
-         * open pipe for reading
-         * this waits for someone (clients) to open it for writing
-         */
-        int register_pipe_fd = open(fifo_reg_name, O_RDONLY);
-        if (register_pipe_fd == -1) {
-            perror("[ERR]: open failed");
-            exit(EXIT_FAILURE);
-        }
-
-
-        //parse da mensagem de registo
-        char fifo_pedido[MAX_STRING_SIZE];
-        char fifo_resposta[MAX_STRING_SIZE];
-        unsigned int client_id;
+        //parse das mensagem de registo
         SessionRequest req;
         if(read_connect(register_pipe_fd, req.fifo_pedido, req.fifo_resposta, &req.client_id) != 0){
             continue;
         }
-        //pcq_enqueue <- &queue, &req
-
+        lista_clientes_push(&queue, &req);
     }
 }
 

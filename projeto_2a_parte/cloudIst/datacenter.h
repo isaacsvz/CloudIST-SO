@@ -7,6 +7,7 @@
 #include "constants.h"
 #include "filesystem.h"
 #include "resources.h"
+#include "lista_clientes.h"
 
 typedef struct VMType {
     char id[MAX_STRING_SIZE];         // Id of VM type. eg: "V1"
@@ -99,7 +100,7 @@ typedef struct DataCenter {
 } DataCenter;
 
 typedef struct{
-    //queue
+    lista_clientes *queue;
     DataCenter *dc;
     double personal_cores;
     size_t ram, disk;
