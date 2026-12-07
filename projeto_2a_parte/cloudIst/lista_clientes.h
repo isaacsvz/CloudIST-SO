@@ -16,7 +16,9 @@ typedef struct{
     SessionRequest *positions;   
     size_t capacity;         
     size_t ocupied;           
-    size_t next; 
+    size_t entra; 
+    size_t sai; 
+
     
     pthread_mutex_t trinco;
     pthread_cond_t  ha_espaco;
