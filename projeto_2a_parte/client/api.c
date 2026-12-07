@@ -132,18 +132,24 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         return 1;
     }
     char opcode = (char)CONNECT; // Apanha o opcode
-    
-    if (write_all(reg_req, &opcode, sizeof(opcode)) != 1 ||
-        write_all(reg_req, client_req_path, MAX_PIPE_PATH_LENGTH) != 1 ||
-        write_all(reg_req, client_resp_path, MAX_PIPE_PATH_LENGTH) != 1 ||
-        write_all(reg_req, &client_id, sizeof(client_id)) != 1) {
+    char msg[sizeof(char) + 2 * MAX_PIPE_PATH_LENGTH + sizeof(unsigned int)];
+    size_t off = 0;
+
+    memcpy(msg + off, &opcode, sizeof(opcode));
+    off += sizeof(opcode);
+    memcpy(msg + off, client_req_path, MAX_PIPE_PATH_LENGTH);
+    off += MAX_PIPE_PATH_LENGTH;
+    memcpy(msg + off, client_resp_path, MAX_PIPE_PATH_LENGTH);
+    off += MAX_PIPE_PATH_LENGTH;
+    memcpy(msg + off, &client_id, sizeof(client_id));
+    off += sizeof(client_id);
+
+    if (write_all(reg_req, msg, off) != 1){
         close(reg_req);
         unlink(req_pipe_path);
         unlink(resp_pipe_path);
         return 1;
     }
-
-    close(reg_req);
 
     // Abre o canal de pedidos e o de respostas
     request = open(client_req_path, O_WRONLY);
