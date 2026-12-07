@@ -1,5 +1,5 @@
-#ifndef PCQ_H
-#define PCQ_H
+#ifndef LISTA_CLIENTES_H
+#define LISTA_CLIENTES_H
 
 #include <pthread.h>
 #include <stddef.h>
@@ -12,13 +12,6 @@ typedef struct {
     unsigned int client_id;
 } SessionRequest;
 
-
-typedef struct {
-    char request_fifo[MAX_STRING_SIZE];
-    char response_fifo[MAX_STRING_SIZE];
-    unsigned int client_id;
-} Connect;
-
 typedef struct{
     SessionRequest *positions;   
     size_t capacity;         
@@ -28,14 +21,14 @@ typedef struct{
     pthread_mutex_t trinco;
     pthread_cond_t  ha_espaco;
     pthread_cond_t ha_pedidos;
-}pcq_t;
+}lista_clientes;
 
-int pcq_init(pcq_t *fila, size_t capacity);
+int lista_clientes_init(lista_clientes *fila, size_t capacity);
 
-void pcq_push(pcq_t *fila, const SessionRequest *request);
+void lista_clientes_push(lista_clientes *fila, const SessionRequest *request);
 
-void pcq_pop(pcq_t *fila, Connect *request);
+void lista_clientes_pop(lista_clientes *fila, SessionRequest *request);
 
-void pcq_destroy(pcq_t *fila);
+void lista_clientes_destroy(lista_clientes *fila);
 
 #endif
