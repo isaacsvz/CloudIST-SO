@@ -99,7 +99,7 @@ Recebe mensagem/comando do pipe
 Lógica de cada comando mantém-se
 */
 int run_command(int fd, DataCenter *dc, double personal_cores, char *result, unsigned int client_id,
-    char **list_resp, size_t *list_len){
+    char **list_resp, size_t *list_len, int *ja_reservou){
     char opcode;
     ssize_t ret = read(fd, &opcode, 1);
     if(ret == 0) return -1; //fechou o pipe
@@ -137,6 +137,11 @@ int run_command(int fd, DataCenter *dc, double personal_cores, char *result, uns
             return -1;
         }
         reservation.client_id = client_id;
+        if (*ja_reservou){
+            fprintf(stderr, "Only one reservation per session \n");
+            *result = 1;
+            return 0;
+        }
         if (datacenter_reserve(dc, &reservation) != 0) {
             fprintf(stderr, "Failed to reserve VMs.\n");
             *result = 1;
@@ -144,6 +149,7 @@ int run_command(int fd, DataCenter *dc, double personal_cores, char *result, uns
         }
 
         *result = 0;
+        *ja_reservou = 1;
 
         // criar pasta da reserva
         char reserve_dir[MAX_PATH_SIZE];
@@ -235,7 +241,8 @@ void *worker_thread(void *args){
         char result;
         char *list_resp = NULL;
         size_t list_len = 0;
-        while(run_command(pedido_fd, wa->dc, wa->personal_cores, &result, req.client_id, &list_resp, &list_len) == 0){
+        int ja_reservou = 0;
+        while(run_command(pedido_fd, wa->dc, wa->personal_cores, &result, req.client_id, &list_resp, &list_len, &ja_reservou) == 0){
             int w;
             if(list_resp != NULL){
                 w = write_all(resposta_fd, list_resp, list_len);

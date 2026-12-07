@@ -66,7 +66,9 @@ int reservation_validate(DataCenter *dc, Reservation *reservation) {
             return 1;
         }
 
+        pthread_rwlock_rdlock(&dc->rwlock);
         VMType *vm_type = VMType_exists(dc, item->vm_type_id);
+        pthread_rwlock_unlock(&dc->rwlock);
 
         if (vm_type == NULL) {
             fprintf(stderr, "VM of type %s does not exist\n", item->vm_type_id);

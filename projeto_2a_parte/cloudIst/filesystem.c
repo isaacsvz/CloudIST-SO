@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <errno.h>
 #include <unistd.h>
 
 int path_exists(const char *path) {
@@ -116,7 +117,7 @@ int copiar_ficheiros(const char *origem, int out_fd) {
 int new_dir_reserve(char *reservation_id, char *dest_dir) {
     snprintf(dest_dir, MAX_PATH_SIZE, "%s/%s", RESERVATIONS_PATHNAME,
              reservation_id);
-    if (mkdir(dest_dir, 0777) < 0) {
+    if (mkdir(dest_dir, 0777) < 0 && errno != EEXIST) {
         printf("Unable to create the directory for the reserve: ");
         printf("%s\n", reservation_id);
         return -1;
@@ -126,7 +127,7 @@ int new_dir_reserve(char *reservation_id, char *dest_dir) {
 
 int new_dir_vm(char *vm_id, char *res_path, char *dest_dir) {
     snprintf(dest_dir, MAX_PATH_SIZE, "%s/%s", res_path, vm_id);
-    if (mkdir(dest_dir, 0777) < 0) {
+    if (mkdir(dest_dir, 0777) < 0 && errno != EEXIST) {
         printf("Unable to create the directory for the VM: ");
         printf("%s\n", vm_id);
         return -1;
@@ -172,7 +173,7 @@ int traverse_dir(char *dirname_in, char *dirname_res) {
         // opendir -> testa se é uma diretoria ou ficheiro
         if (opendir(newpath_in) == NULL && filter_dots(dp_in)) {
             // é um ficheiro -> copiar para a dir da vm (fica com o mesmo nome)
-            int fd = open(newpath_res, O_CREAT | O_RDWR, 0666);
+            int fd = open(newpath_res, O_CREAT | O_RDWR | O_TRUNC, 0666);
 
             if (fd < 0) {
                 printf("Unable to open file %s", newpath_res);
