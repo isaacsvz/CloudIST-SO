@@ -269,8 +269,8 @@ int cloudIst_reserve(Reservation reservation){
 
     if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
         write_all(request, reservation.id, MAX_STRING_SIZE) != 1 ||
-        write_all(request, &count, sizeof(count)) != 1 ||
-        write_all(request, &timeout, sizeof(timeout)) != 1){
+        write_all(request, &timeout, sizeof(timeout)) != 1 ||
+        write_all(request, &count, sizeof(count)) != 1){
         return 1;
     }
     // Envia cada informação de cada reserva
