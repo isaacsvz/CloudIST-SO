@@ -72,6 +72,8 @@ typedef struct ReservationPair {
 typedef struct Reservation {
     char id[MAX_STRING_SIZE]; // id of reservation.
     unsigned int client_id;
+    pid_t client_pid;
+    unsigned int timeout; //em segundos
 
     ReservationItem items[MAX_RESERVATIONS_ITEMS]; // List of reservations items
     size_t items_count;

@@ -124,7 +124,7 @@ int parse_execute_bin(int fd, char *reservation_id);
  */
 int parse_wait(int fd, unsigned int *delay);
 
-int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta, unsigned int *client_id);
+int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta, unsigned int *client_id, pid_t *client_pid);
 
 int send_connect_reply(int resposta_fd, char result, size_t num_servers,
                        size_t ram, size_t disk, double cpu);

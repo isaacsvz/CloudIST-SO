@@ -512,6 +512,7 @@ int parse_reserve_bin(int fd, Reservation *reservation) {
     Reservation tmp = {0};
 
     if (read_all(fd, tmp.id, MAX_STRING_SIZE) != 0) return 1;
+    if (read_all(fd, &tmp.timeout, sizeof(size_t)) != 0) return 1;
     if (read_all(fd, &tmp.items_count, sizeof(size_t)) != 0) return 1;
 
     if (tmp.items_count == 0 || tmp.items_count > MAX_RESERVATIONS_ITEMS)
@@ -573,7 +574,7 @@ int parse_wait(int fd, unsigned int *delay)
 }
 
 int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta, 
-                  unsigned int *client_id){
+                  unsigned int *client_id, pid_t *client_pid){
 
   char opcode;
   if (read_all(register_fd, &opcode, sizeof(char)) != 0) return -1;
@@ -581,6 +582,7 @@ int read_connect(int register_fd, char *fifo_pedido, char *fifo_resposta,
   if (read_all(register_fd, fifo_pedido, MAX_STRING_SIZE) != 0) return -1;
   if (read_all(register_fd, fifo_resposta, MAX_STRING_SIZE) != 0) return -1;
   if (read_all(register_fd, client_id, sizeof(unsigned int)) != 0) return -1;
+  if (read_all(register_fd, client_pid, sizeof(pid_t)) != 0) return -1;
 
   fifo_pedido[MAX_STRING_SIZE - 1] = '\0';
   fifo_resposta[MAX_STRING_SIZE - 1] = '\0';
