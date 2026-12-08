@@ -132,7 +132,8 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         return 1;
     }
     char opcode = (char)CONNECT; // Apanha o opcode
-    char msg[sizeof(char) + 2 * MAX_PIPE_PATH_LENGTH + sizeof(unsigned int)];
+    pid_t pid = getpid();
+    char msg[sizeof(opcode) + 2 * MAX_PIPE_PATH_LENGTH + sizeof(client_id) + sizeof(pid)];
     size_t off = 0;
 
     memcpy(msg + off, &opcode, sizeof(opcode));
@@ -143,6 +144,8 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     off += MAX_PIPE_PATH_LENGTH;
     memcpy(msg + off, &client_id, sizeof(client_id));
     off += sizeof(client_id);
+    memcpy(msg + off, &pid, sizeof(pid));
+    off += sizeof(pid);
 
     if (write_all(reg_req, msg, off) != 1){
         close(reg_req);
@@ -262,10 +265,12 @@ int cloudIst_reserve(Reservation reservation){
     char opcode = (char)RESERVE;
     size_t count = reservation.items_count;
     size_t i;
+    unsigned int timeout = reservation.timeout;
 
     if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
         write_all(request, reservation.id, MAX_STRING_SIZE) != 1 ||
-        write_all(request, &count, sizeof(count)) != 1){
+        write_all(request, &count, sizeof(count)) != 1 ||
+        write_all(request, &timeout, sizeof(timeout)) != 1){
         return 1;
     }
     // Envia cada informação de cada reserva

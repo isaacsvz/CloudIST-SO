@@ -15,14 +15,14 @@ typedef struct {
 typedef struct{
     size_t entra;
     size_t sai;
-} Porta;
+} Lista;
 
 typedef struct{
     SessionRequest *positions;   
     size_t capacity;         
     size_t occupied;           
     
-    Porta porta;
+    Lista lista;
     
     pthread_mutex_t trinco;
     pthread_cond_t  ha_espaco;
