@@ -51,11 +51,11 @@ int reservation_validate(DataCenter *dc, Reservation *reservation) {
     size_t hosted_count[dc->num_servers];
     size_t vms_count = 0;
 
-    /* Copy current server resources and hosted_vms so we can simulate the
-     * allocation. */
-    for (size_t i = 0; i < dc->num_servers; i++) {
-        available[i] = dc->servers[i].available;
-        hosted_count[i] = dc->servers[i].num_hosted_vms;
+    for (size_t i = 0; i < reservation->items_count; i++) {
+        size_t sid = reservation->items[i].server_id;
+        if (sid == 0 || sid > dc->num_servers) continue;   // o ciclo seguinte dá o erro
+        available[sid - 1] = dc->servers[sid - 1].available;
+        hosted_count[sid - 1] = dc->servers[sid - 1].num_hosted_vms;
     }
 
     for (size_t i = 0; i < reservation->items_count; i++) {

@@ -155,6 +155,8 @@ int run_command(int fd, DataCenter *dc, double personal_cores, char *result, uns
         char reserve_dir[MAX_PATH_SIZE];
         if (new_dir_reserve((&reservation)->id, reserve_dir) < 0) {
             *result = 1;
+            datacenter_remove_pending(dc, client_id);
+            *ja_reservou = 0;
             return 0;
         }
 
@@ -165,10 +167,16 @@ int run_command(int fd, DataCenter *dc, double personal_cores, char *result, uns
             // criar pasta da VM
             if (new_dir_vm(vm->id, reserve_dir, vm_dir) < 0) {
                 *result = 1;
+                datacenter_remove_pending(dc, client_id);
+                *ja_reservou = 0;
+                return 0;
             }
             // transferir pasta inputs->pasta vm
             if (transferir_inputs(vm->type->input_folder, vm_dir)) {
                 *result = 1;
+                datacenter_remove_pending(dc, client_id);
+                *ja_reservou = 0;
+                return 0;
             };
         }
         break;
@@ -316,7 +324,7 @@ int main(int argc, char **argv) {
     //criar e abrir pipe de registo
     /* remove pipe if it exists */
     if (unlink(fifo_reg_name) != 0 && errno != ENOENT) {
-        perror("[ERR]: unlink(%s) failed");
+        perror("[ERR]: unlink failed");
         exit(EXIT_FAILURE);
     }
     

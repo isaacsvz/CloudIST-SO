@@ -150,6 +150,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         unlink(resp_pipe_path);
         return 1;
     }
+    close(reg_req);
 
     // Abre o canal de pedidos e o de respostas
     request = open(client_req_path, O_WRONLY);
@@ -375,7 +376,7 @@ int send_command(ParsedCommand *cmd) {
             if (cloudIst_list_vms()) {
                 fprintf(stderr, "Failed to list VMs.\n");
             } else {
-                printf("show list");
+                printf("show list\n");
             }
             break;
 

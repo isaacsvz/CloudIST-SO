@@ -19,7 +19,7 @@ int lista_clientes_init(lista_clientes *fila, size_t capacity){
 }
 
 
-int lista_cheia(lista_clientes *fila){
+static int lista_cheia(lista_clientes *fila){
     return fila->occupied == fila->capacity;
 }
 static size_t avancar_lista(lista_clientes *fila, size_t lugar){
