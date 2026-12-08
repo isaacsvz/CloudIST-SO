@@ -10,6 +10,7 @@ typedef struct {
     char fifo_pedido[MAX_STRING_SIZE];
     char fifo_resposta[MAX_STRING_SIZE];
     unsigned int client_id;
+    pid_t client_pid;
 } SessionRequest;
 
 typedef struct{

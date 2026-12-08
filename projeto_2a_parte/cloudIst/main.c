@@ -389,7 +389,7 @@ int main(int argc, char **argv) {
     for(;;){
         //parse das mensagem de registo
         SessionRequest req;
-        if(read_connect(register_pipe_fd, req.fifo_pedido, req.fifo_resposta, &req.client_id) != 0){
+        if(read_connect(register_pipe_fd, req.fifo_pedido, req.fifo_resposta, &req.client_id, &req.client_pid) != 0){
             continue;
         }
         lista_clientes_push(&queue, &req);
