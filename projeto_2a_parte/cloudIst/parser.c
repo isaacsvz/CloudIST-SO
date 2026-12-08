@@ -512,7 +512,7 @@ int parse_reserve_bin(int fd, Reservation *reservation) {
     Reservation tmp = {0};
 
     if (read_all(fd, tmp.id, MAX_STRING_SIZE) != 0) return 1;
-    if (read_all(fd, &tmp.timeout, sizeof(size_t)) != 0) return 1;
+    if (read_all(fd, &tmp.timeout, sizeof(unsigned int)) != 0) return 1;
     if (read_all(fd, &tmp.items_count, sizeof(size_t)) != 0) return 1;
 
     if (tmp.items_count == 0 || tmp.items_count > MAX_RESERVATIONS_ITEMS)
