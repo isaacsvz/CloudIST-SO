@@ -340,7 +340,7 @@ void *vigilante_thread(void *args){
                 break;                             // já foram todas recolhidas
         }
 
-        //se não ficar, tap out às que sobraram com o sigkill
+        //se não ficar, mata leão às que sobraram com o sigkill
         if (num_pids > 0)
             fprintf(stderr, "[INFO]: reservation %s: sending SIGKILL to %zu VM(s)\n",
                     id, num_pids);

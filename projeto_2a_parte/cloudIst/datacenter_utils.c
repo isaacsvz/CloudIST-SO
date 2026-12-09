@@ -271,19 +271,12 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
 }
 
 void spawn_vm_child(VM *vm, const char *exec_path, DataCenter *dc, double personal_cores) {
-
-    // TODO: Limit RAM, DISK and use exec with cpulimit.
-    double cpu_por_maquina = vm->server->total.cpu;
-    double cpu_por_vm = vm->type->required.cpu;
-    int num_maquinas = (int)dc->num_servers;
-    double cpu_limit_perc =
-        100 * personal_cores * cpu_por_vm / (cpu_por_maquina * num_maquinas);
-
-    char limit_str[16];
-    snprintf(limit_str, sizeof(limit_str), "%f", cpu_limit_perc);
-
-    execlp("cpulimit", "cpulimit", "-q", "-f", "-l", limit_str, "--",
-           exec_path, NULL);
+    //para o compilador ignorar
+    (void)vm;
+    (void)dc;
+    (void)personal_cores;
+    //execl executa diretamente o ficheiro,não é preciso o "execlp" para o path (agora é absoluto)
+    execl(exec_path, exec_path, (char *) NULL);
     _exit(1);
 }
 
@@ -308,7 +301,6 @@ int spawn_all_vms(VM **vms, size_t num_vms, const char *reservation_id,
         
         pthread_rwlock_wrlock(&dc->rwlock);
         pid_t pid = fork();
-        // TODO: Implement fork code. Set VM PID and update VM state to running.
         if (pid == 0) {
             
             struct rlimit rl1;
