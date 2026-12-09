@@ -63,6 +63,11 @@ int main(int argc, char **argv){
 
     int ret = 0;
 
+    if (reserva_expirou){
+        fprintf(stderr, "[ERR]: reservation timeout\n");
+        ret = 1;
+    }
+
     if (cloudIst_disconnect() != 0)
         ret = 1;
     
@@ -89,6 +94,10 @@ void run_commands(int fd) {
 
         ParsedCommand cmd = {0};
         parse_cmd(fd, &cmd);
+        
+        if (reserva_expirou){
+            break;;
+        }
 
         if (cmd.type == EOC)
             break;
@@ -99,6 +108,10 @@ void run_commands(int fd) {
         if (send_command(&cmd)) {
            //EOC and CMD_INVALID should not be passed to send_command
            break;
+        }
+
+        if (reserva_expirou){
+            break;
         }
     }
 }
