@@ -7,6 +7,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <time.h>
 
 VMType *VMType_exists(DataCenter *dc, const char *type_id) {
     for (size_t i = 0; i < dc->num_vm_types; i++) {
@@ -193,6 +194,11 @@ int find_pending_reservation(DataCenter *dc,
             found = 1;
             if (res->state == RES_STATE_PENDING){
                 res->state = RES_STATE_RUNNING;
+
+                //setting deadline (now + timeout)
+                struct timespec now;
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                res->deadline = now.tv_sec + (time_t) res->timeout;
 
                 *num_vms = res->num_vms;
                 for (int j = 0; j < (int)res->num_vms; j++){

@@ -273,6 +273,89 @@ void *worker_thread(void *args){
     return NULL;
 }
 
+void *vigilante_thread(void *args){
+    DataCenter *dc = (DataCenter *)args;
+
+    while(1){
+        datacenter_wait(100);
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+
+        //informações a copiar da reserva expirada
+        char id[MAX_STRING_SIZE];
+        //pids das vms que estão a terminar
+        pid_t vm_pids[MAX_RESERVATION_VMS];
+        size_t num_pids = 0;
+        pid_t client_pid = 0;
+        int found = 0;
+
+        pthread_rwlock_wrlock(&dc->rwlock);
+        for (size_t i = 0; i < dc->num_reservations; i++) {
+            Reservation *res = &dc->reservations[i];
+            if (res->state == RES_STATE_RUNNING && !res->terminating &&
+                now.tv_sec >= res->deadline) {
+
+                res->terminating = 1;
+                strcpy(id, res->id);
+                client_pid = res->client_pid;
+                for (size_t j = 0; j < res->num_vms; j++)
+                    vm_pids[num_pids++] = res->vms[j]->pid;
+                found = 1;
+                break;                          
+            }
+        }
+        pthread_rwlock_unlock(&dc->rwlock);
+
+        if (!found)
+            continue;
+
+        //enviar o SIGTERM
+        fprintf(stderr, "[INFO]: reservation %s timed out, sending SIGTERM\n", id);
+        for (size_t j = 0; j < num_pids; j++) {
+            if (vm_pids[j] > 0)
+                kill(vm_pids[j], SIGTERM);
+        }
+
+        num_pids = 0;
+        for (int t = 0; t < 20; t++) {      // 20 × 100 ms = 2 segundos
+            datacenter_wait(100);
+
+            //vai refazendo a lista de vm's enquanto estas vão morrendo
+            //hopefully no fim a lista fica vazia
+            num_pids = 0;
+            pthread_rwlock_rdlock(&dc->rwlock);
+            for (size_t i = 0; i < dc->num_reservations; i++) {
+                Reservation *res = &dc->reservations[i];
+
+                // procurar a reserva pelo id pois pode ter mudado de posição entre iterações
+                if (strcmp(res->id, id) == 0) {         
+                    for (size_t j = 0; j < res->num_vms; j++)
+                        vm_pids[num_pids++] = res->vms[j]->pid;
+                    break;
+                }
+            }
+            pthread_rwlock_unlock(&dc->rwlock);
+
+            if (num_pids == 0)
+                break;                             // já foram todas recolhidas
+        }
+
+        //se não ficar, tap out às que sobraram com o sigkill
+        if (num_pids > 0)
+            fprintf(stderr, "[INFO]: reservation %s: sending SIGKILL to %zu VM(s)\n",
+                    id, num_pids);
+        for (size_t j = 0; j < num_pids; j++) {
+            if (vm_pids[j] > 0)
+                kill(vm_pids[j], SIGKILL);
+        }
+
+        //avisar o client
+        if (client_pid > 0)
+            kill(client_pid, SIGUSR1);
+    }
+}
+
+
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
 
@@ -373,20 +456,16 @@ int main(int argc, char **argv) {
 
     pthread_t tid_global;
     pthread_create(&tid_global, NULL, waitGlobal, &dc);
+    pthread_t tid_vigilante;
+    pthread_create(&tid_vigilante, NULL, vigilante_thread, &dc);
 
     //lê os pedidos de registo
-    int register_pipe_fd = open(fifo_reg_name, O_RDONLY);
+    int register_pipe_fd = open(fifo_reg_name, O_RDWR);
     if (register_pipe_fd == -1) {
         perror("[ERR]: open failed");
         return 1;
     }
 
-    //abertura para escrita para o pipe não fechar
-    int reg_dummy = open(fifo_reg_name, O_WRONLY);
-    if (reg_dummy == -1) {
-        perror("[ERR]: open failed");
-        return 1;
-    }
     //parte "anfitriã"
     for(;;){
         //parse das mensagem de registo

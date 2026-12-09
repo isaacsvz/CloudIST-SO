@@ -74,6 +74,8 @@ typedef struct Reservation {
     unsigned int client_id;
     pid_t client_pid;
     unsigned int timeout; //em segundos
+    time_t deadline;
+    int terminating; //já foi enviado o sigterm
 
     ReservationItem items[MAX_RESERVATIONS_ITEMS]; // List of reservations items
     size_t items_count;
