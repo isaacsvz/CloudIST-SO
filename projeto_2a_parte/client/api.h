@@ -2,9 +2,12 @@
 #define API__H
 
 #include <stddef.h>
+#include <signal.h>
 
 #include "common.h"
 #include "parser.h"
+
+
 
 // Opcodes for client-server communication
 typedef enum {
@@ -17,6 +20,7 @@ typedef enum {
   NOOP = 7
 } Opcode;
 
+extern volatile sig_atomic_t reserva_expirou;
 
 /// Connects to an CloudIst server.
 /// @param req_pipe_path Path to the name pipe to be created for requests.

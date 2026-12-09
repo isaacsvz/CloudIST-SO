@@ -16,6 +16,8 @@ static int response = -1; // Canal de respostas
 static char client_req_path[MAX_PIPE_PATH_LENGTH]; // Caminho do FIFO de pedido
 static char client_resp_path[MAX_PIPE_PATH_LENGTH]; // Caminho do FIFO de resposta
 
+volatile sig_atomic_t reserva_expirou = 0;
+
 static int write_all(int fd, void const *buf, size_t len){
     size_t written = 0; // contador para bytes já escritos
     char const *data = (char const *)buf; 

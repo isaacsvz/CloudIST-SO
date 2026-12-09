@@ -12,6 +12,12 @@
 
 void run_commands(int);
 
+void handler_sigusr1(int signal){
+    if (signal == SIGUSR1){
+        reserva_expirou = 1;
+    }
+}
+
 int main(int argc, char **argv){
     if (argc != 5 && argc != 6) {
         fprintf(stderr, "Usage: %s <client_id> <request_pipe_path> <response_pipe_path> <register_pipe_path> [.conf_file]\n", argv[0]);
@@ -47,6 +53,8 @@ int main(int argc, char **argv){
     }
     client_id = (unsigned int) parsed_long;
     
+    signal(SIGUSR1, handler_sigusr1);
+
     if (cloudIst_connect(req_pipe_path, resp_pipe_path, register_pipe_path, client_id)) {
         return 1;
     }
