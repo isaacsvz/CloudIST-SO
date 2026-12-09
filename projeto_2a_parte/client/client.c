@@ -96,7 +96,7 @@ void run_commands(int fd) {
         parse_cmd(fd, &cmd);
         
         if (reserva_expirou){
-            break;;
+            break;
         }
 
         if (cmd.type == EOC)
