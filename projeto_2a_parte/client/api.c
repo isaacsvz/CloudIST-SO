@@ -133,10 +133,12 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
         unlink(resp_pipe_path);
         return 1;
     }
+
+    // Monta a msg de connect num só buffer
     char opcode = (char)CONNECT; // Apanha o opcode
     pid_t pid = getpid();
     char msg[sizeof(opcode) + 2 * MAX_PIPE_PATH_LENGTH + sizeof(client_id) + sizeof(pid)];
-    size_t off = 0;
+    size_t off = 0; // Lugar onde se escreve o próximo argumento 
 
     memcpy(msg + off, &opcode, sizeof(opcode));
     off += sizeof(opcode);
@@ -175,6 +177,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
             return 1;
     }
 
+    // Resposta do servidor
     char result = 1;
     size_t num_servers = 0, ram = 0, disk = 0;
     double cpus = 0.0;
@@ -236,6 +239,7 @@ int cloudIst_disconnect(void){
     return final_ret;
 }
 
+/* Define um tipo de VM */
 int cloudIst_define(VMType vm_type) {
     char opcode = (char)DEFINE; 
     size_t ram = vm_type.required.ram;
@@ -263,6 +267,7 @@ int cloudIst_define(VMType vm_type) {
     return 0;
 }
 
+/* Cria uma reserva no servior */
 int cloudIst_reserve(Reservation reservation){
     char opcode = (char)RESERVE;
     size_t count = reservation.items_count;
@@ -297,6 +302,7 @@ int cloudIst_reserve(Reservation reservation){
     return 0;
 }
 
+/* Lança as VMS da reserva */
 int cloudIst_run(char *reservation_id) {
     char opcode = (char)EXE;
     if (write_all(request, &opcode, sizeof(opcode)) != 1 ||
@@ -314,6 +320,7 @@ int cloudIst_run(char *reservation_id) {
     return 0;
 }
 
+/* Lista as VMS */
 int cloudIst_list_vms() {
     char opcode = (char)LIST;
     if (write_all(request, &opcode, sizeof(opcode)) != 1){

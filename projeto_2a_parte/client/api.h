@@ -20,7 +20,7 @@ typedef enum {
   NOOP = 7
 } Opcode;
 
-extern volatile sig_atomic_t reserva_expirou;
+extern volatile sig_atomic_t reserva_expirou; // flag de aviso de timeout
 
 /// Connects to an CloudIst server.
 /// @param req_pipe_path Path to the name pipe to be created for requests.

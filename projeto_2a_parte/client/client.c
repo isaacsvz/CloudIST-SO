@@ -12,6 +12,7 @@
 
 void run_commands(int);
 
+/* Handler do SIGUSR1 */
 void handler_sigusr1(int signal){
     if (signal == SIGUSR1){
         reserva_expirou = 1;
@@ -95,10 +96,6 @@ void run_commands(int fd) {
         ParsedCommand cmd = {0};
         parse_cmd(fd, &cmd);
         
-        if (reserva_expirou){
-            break;
-        }
-
         if (cmd.type == EOC)
             break;
         
